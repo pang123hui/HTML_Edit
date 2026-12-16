@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HTML_Edit — 单文件 HTML 可视化微调工作台</title>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部三段式工作栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="8 7 3 12 8 17" />
+              <polyline points="16 7 21 12 16 17" />
+              <line x1="13.5" y1="5" x2="10.5" y2="19" />
+            </svg>
+          </span>
+          <span>HTML_Edit</span>
+        </div>
+
+        <button id="btn-open-file" class="btn btn-ghost" type="button" title="打开本地 HTML 文件">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+          </svg>
+          <span>打开</span>
+        </button>
+
+        <button id="btn-paste-html" class="btn btn-ghost" type="button" title="粘贴 HTML 源码加载">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="8" y="4" width="8" height="4" rx="1" />
+            <path d="M16 6h2a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2" />
+          </svg>
+          <span>粘贴源码</span>
+        </button>
+
+        <button id="btn-load-demo" class="btn btn-ghost" type="button" title="加载内置示例演示页">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="6 4 20 12 6 20 6 4" />
+          </svg>
+          <span>示例</span>
+        </button>
+
+        <div class="doc-badge" title="当前加载的文档">
+          <span id="dirty-dot" class="dirty-dot hidden"></span>
+          <span id="doc-name">未加载文档</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="segmented" role="group" aria-label="翻页导航">
+          <button id="btn-prev-page" type="button" disabled title="上一页">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6" />
+            </svg>
+            <span>上一页</span>
+          </button>
+          <button id="btn-next-page" type="button" disabled title="下一页">
+            <span>下一页</span>
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="交互模式">
+          <button id="mode-edit" class="active" type="button">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4l7.07 17 2.51-7.39L21 11.07z" />
+            </svg>
+            <span>编辑</span>
+          </button>
+          <button id="mode-preview" type="button">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            <span>预览</span>
+          </button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="画布宽度预设">
+          <button class="viewport-btn active" type="button" data-viewport="full" title="铺满画布">自适应</button>
+          <button class="viewport-btn tabular" type="button" data-viewport="desktop" title="桌面宽度 1280px">1280</button>
+          <button class="viewport-btn tabular" type="button" data-viewport="tablet" title="平板宽度 768px">768</button>
+          <button class="viewport-btn tabular" type="button" data-viewport="mobile" title="手机宽度 390px">390</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-undo" class="btn btn-icon" type="button" disabled title="撤销 (Ctrl+Z)" aria-label="撤销">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 14L4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+          </svg>
+        </button>
+
+        <button id="btn-redo" class="btn btn-icon" type="button" disabled title="重做 (Ctrl+Y)" aria-label="重做">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M15 14l5-5-5-5" />
+            <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+          </svg>
+        </button>
+
+        <div class="topbar-divider"></div>
+
+        <button id="btn-save-file" class="btn hidden" type="button" disabled title="覆盖保存到原文件 (Ctrl+S)">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+            <polyline points="17 21 17 13 7 13 7 21" />
+            <polyline points="7 3 7 8 15 8" />
+          </svg>
+          <span>保存原文件</span>
+        </button>
+
+        <button id="btn-export-html" class="btn btn-primary" type="button" disabled title="导出纯净单文件 HTML">
+          <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>导出 HTML</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主工作区 -->
+    <main class="workspace">
+      <div class="stage-column">
+        <section id="stage-wrap" class="stage-wrap">
+          <div id="canvas-frame" class="canvas-frame" data-viewport="full">
+            <div id="empty-state" class="empty-state">
+              <div class="empty-card">
+                <svg class="empty-illustration" width="196" height="106" viewBox="0 0 220 120" fill="none" aria-hidden="true">
+                  <rect x="14" y="12" width="192" height="96" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" />
+                  <rect x="28" y="26" width="84" height="12" rx="4" fill="#2563EB" fill-opacity="0.16" stroke="#2563EB" stroke-width="1.2" stroke-dasharray="3 2" />
+                  <rect x="28" y="46" width="112" height="7" rx="3.5" fill="#CBD5E1" />
+                  <rect x="28" y="59" width="96" height="7" rx="3.5" fill="#E2E8F0" />
+                  <rect x="28" y="76" width="48" height="18" rx="5" fill="#2563EB" />
+                  <rect x="148" y="26" width="44" height="68" rx="6" fill="#E2E8F0" />
+                  <circle cx="28" cy="26" r="3" fill="#2563EB" />
+                  <circle cx="112" cy="26" r="3" fill="#2563EB" />
+                  <circle cx="28" cy="38" r="3" fill="#2563EB" />
+                  <circle cx="112" cy="38" r="3" fill="#2563EB" />
+                </svg>
+
+                <h2>把 AI 生成的单文件 HTML 放到这里微调</h2>
+                <p>双击任意文本直接改字，拖拽或点击调整排版间距与图片，导出时自动剥离全部辅助标记，绝不产生多余文件夹。</p>
+
+                <div class="empty-actions">
+                  <button id="btn-empty-open" class="btn btn-primary btn-lg" type="button">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+                    </svg>
+                    <span>打开本地 HTML 文件</span>
+                  </button>
+                  <button id="btn-empty-paste" class="btn btn-lg" type="button">粘贴源码</button>
+                  <button id="btn-empty-demo" class="btn btn-lg" type="button">体验示例页面</button>
+                </div>
+
+                <div class="empty-drop-hint">也可以直接把电脑上的 .html 文件拖拽到此区域</div>
+              </div>
+            </div>
+
+            <iframe
+              id="preview-iframe"
+              class="preview-iframe"
+              sandbox="allow-scripts allow-same-origin allow-forms"
+              title="HTML_Edit 沙盒预览"
+            ></iframe>
+
+            <!-- 独立覆盖层：与用户页面 DOM 完全隔离 -->
+            <div id="overlay-layer" class="overlay-layer">
+              <div id="hover-box" class="hover-box box-hidden">
+                <span id="hover-tag" class="tag-pill"></span>
+              </div>
+              <div id="selected-box" class="selected-box box-hidden">
+                <span id="selected-tag" class="tag-pill"></span>
+                <span id="drag-coord-badge" class="drag-coord-badge hidden"></span>
+              </div>
+              <div id="floating-toolbar" class="floating-toolbar box-hidden" role="toolbar" aria-label="元素快捷操作">
+                <button type="button" data-action="drag" class="drag-handle" title="按住拖动微调位置（按住 Shift 锁定水平/垂直，方向键可 1px 微调）">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="5 9 2 12 5 15" />
+                    <polyline points="9 5 12 2 15 5" />
+                    <polyline points="15 19 12 22 9 19" />
+                    <polyline points="19 9 22 12 19 15" />
+                    <line x1="2" y1="12" x2="22" y2="12" />
+                    <line x1="12" y1="2" x2="12" y2="22" />
+                  </svg>
+                  <span>拖动</span>
+                </button>
+                <div class="toolbar-divider"></div>
+                <button type="button" data-action="parent" title="选中父级容器">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 14 4 9 9 4" />
+                    <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+                  </svg>
+                  <span>父级</span>
+                </button>
+                <div class="toolbar-divider"></div>
+                <button type="button" data-action="up" title="在同级节点中上移">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="19" x2="12" y2="5" />
+                    <polyline points="5 12 12 5 19 12" />
+                  </svg>
+                  <span>上移</span>
+                </button>
+                <button type="button" data-action="down" title="在同级节点中下移">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19" />
+                    <polyline points="19 12 12 19 5 12" />
+                  </svg>
+                  <span>下移</span>
+                </button>
+                <button type="button" data-action="duplicate" title="复制该元素">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                  <span>复制</span>
+                </button>
+                <button type="button" data-action="hide" title="隐藏该元素 (display: none)">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                  </svg>
+                  <span>隐藏</span>
+                </button>
+                <button type="button" data-action="delete" class="danger" title="删除该元素 (Delete)">
+                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6" />
+                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                    <path d="M10 11v6" />
+                    <path d="M14 11v6" />
+                  </svg>
+                  <span>删除</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 底部 DOM 层级面包屑 -->
+        <nav id="breadcrumb-bar" class="breadcrumb-bar" aria-label="元素层级路径"></nav>
+      </div>
+
+      <!-- 右侧属性面板 -->
+      <aside class="inspector" aria-label="属性微调面板">
+        <div class="inspector-header">
+          <div class="inspector-title-group">
+            <span class="inspector-title">属性面板</span>
+            <span id="inspector-selected-label" class="selected-chip">未选中</span>
+          </div>
+          <button id="btn-inspector-parent" class="btn btn-ghost btn-sm" type="button" disabled title="选中父级容器">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 14 4 9 9 4" />
+              <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
+            </svg>
+            <span>父级</span>
+          </button>
+        </div>
+
+        <div id="inspector-empty" class="inspector-empty">
+          <div class="inspector-empty-icon" aria-hidden="true">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 4l7.07 17 2.51-7.39L21 11.07z" />
+            </svg>
+          </div>
+          <div>
+            在画布中<strong>单击</strong>任意元素开始微调；<br />
+            <strong>双击</strong>文字即可就地改字。
+          </div>
+        </div>
+
+        <div id="inspector-body" class="inspector-body hidden">
+          <div class="prop-section">
+            <div class="section-heading">
+              <span>排版</span>
+              <button id="btn-reset-inline-style" class="btn btn-ghost btn-sm" type="button" title="清除当前元素的内联样式">重置样式</button>
+            </div>
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="prop-font-size">字号</label>
+                <div class="control-row">
+                  <input id="prop-font-size" class="input input-mono" type="number" step="0.5" min="1" />
+                  <select id="prop-font-unit" class="select" style="width: 64px; flex-shrink: 0;">
+                    <option value="px">px</option>
+                    <option value="rem">rem</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field">
+                <label for="prop-font-weight">字重</label>
+                <select id="prop-font-weight" class="select">
+                  <option value="300">300 细体</option>
+                  <option value="400">400 常规</option>
+                  <option value="500">500 中等</option>
+                  <option value="600">600 半粗</option>
+                  <option value="700">700 粗体</option>
+                  <option value="800">800 特粗</option>
+                  <option value="900">900 黑体</option>
+                </select>
+              </div>
+            </div>
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="prop-line-height">行高（倍数）</label>
+                <input id="prop-line-height" class="input input-mono" type="number" step="0.05" min="0.5" max="5" />
+              </div>
+              <div class="field">
+                <label>文字对齐</label>
+                <div class="align-group">
+                  <button class="align-btn" type="button" data-align="left" title="左对齐" aria-label="左对齐">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <line x1="4" y1="6" x2="20" y2="6" />
+                      <line x1="4" y1="12" x2="14" y2="12" />
+                      <line x1="4" y1="18" x2="18" y2="18" />
+                    </svg>
+                  </button>
+                  <button class="align-btn" type="button" data-align="center" title="居中对齐" aria-label="居中对齐">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <line x1="4" y1="6" x2="20" y2="6" />
+                      <line x1="7" y1="12" x2="17" y2="12" />
+                      <line x1="5" y1="18" x2="19" y2="18" />
+                    </svg>
+                  </button>
+                  <button class="align-btn" type="button" data-align="right" title="右对齐" aria-label="右对齐">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <line x1="4" y1="6" x2="20" y2="6" />
+                      <line x1="10" y1="12" x2="20" y2="12" />
+                      <line x1="6" y1="18" x2="20" y2="18" />
+                    </svg>
+                  </button>
+                  <button class="align-btn" type="button" data-align="justify" title="两端对齐" aria-label="两端对齐">
+                    <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <line x1="4" y1="6" x2="20" y2="6" />
+                      <line x1="4" y1="12" x2="20" y2="12" />
+                      <line x1="4" y1="18" x2="20" y2="18" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="prop-section">
+            <div class="section-heading">
+              <span>颜色</span>
+              <button id="btn-bg-transparent" class="btn btn-ghost btn-sm" type="button">背景透明</button>
+            </div>
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="prop-color-text">文字颜色</label>
+                <div class="color-pill">
+                  <input id="prop-color-picker" class="color-swatch" type="color" />
+                  <input id="prop-color-text" type="text" placeholder="#111827" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="prop-bg-text">背景颜色</label>
+                <div class="color-pill">
+                  <input id="prop-bg-picker" class="color-swatch" type="color" />
+                  <input id="prop-bg-text" type="text" placeholder="transparent" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="prop-section">
+            <div class="section-heading">
+              <span>内边距 Padding</span>
+              <span id="prop-padding-range-val" class="range-val">0px</span>
+            </div>
+            <div class="range-row">
+              <input id="prop-padding-range" class="studio-range" type="range" min="0" max="96" step="1" />
+            </div>
+            <div class="field-grid-4">
+              <div class="side-input-wrap"><input id="prop-pad-top" class="input input-mono" type="number" title="上内边距" /><span class="side-tag">上</span></div>
+              <div class="side-input-wrap"><input id="prop-pad-right" class="input input-mono" type="number" title="右内边距" /><span class="side-tag">右</span></div>
+              <div class="side-input-wrap"><input id="prop-pad-bottom" class="input input-mono" type="number" title="下内边距" /><span class="side-tag">下</span></div>
+              <div class="side-input-wrap"><input id="prop-pad-left" class="input input-mono" type="number" title="左内边距" /><span class="side-tag">左</span></div>
+            </div>
+          </div>
+
+          <div class="prop-section">
+            <div class="section-heading">
+              <span>外边距 Margin</span>
+              <span id="prop-margin-range-val" class="range-val">0px</span>
+            </div>
+            <div class="range-row">
+              <input id="prop-margin-range" class="studio-range" type="range" min="0" max="96" step="1" />
+            </div>
+            <div class="field-grid-4">
+              <div class="side-input-wrap"><input id="prop-mar-top" class="input input-mono" type="number" title="上外边距" /><span class="side-tag">上</span></div>
+              <div class="side-input-wrap"><input id="prop-mar-right" class="input input-mono" type="number" title="右外边距" /><span class="side-tag">右</span></div>
+              <div class="side-input-wrap"><input id="prop-mar-bottom" class="input input-mono" type="number" title="下外边距" /><span class="side-tag">下</span></div>
+              <div class="side-input-wrap"><input id="prop-mar-left" class="input input-mono" type="number" title="左外边距" /><span class="side-tag">左</span></div>
+            </div>
+          </div>
+
+          <div class="prop-section">
+            <div class="section-heading">
+              <span>位置偏移 (px)</span>
+              <button id="btn-reset-offset" class="btn btn-ghost btn-sm" type="button" title="重置位置偏移">归零</button>
+            </div>
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="prop-offset-x">水平偏移 (X)</label>
+                <input id="prop-offset-x" class="input input-mono" type="number" step="1" />
+              </div>
+              <div class="field">
+                <label for="prop-offset-y">垂直偏移 (Y)</label>
+                <input id="prop-offset-y" class="input input-mono" type="number" step="1" />
+              </div>
+            </div>
+          </div>
+
+          <div id="prop-image-section" class="prop-section hidden">
+            <div class="section-heading">
+              <span>图片资源</span>
+              <span class="section-sub" id="prop-img-meta">--</span>
+            </div>
+            <div class="img-preview-box">
+              <img id="prop-img-thumb" alt="当前图片预览" />
+              <div class="field" style="flex: 1;">
+                <label for="prop-img-alt">替代文本 (alt)</label>
+                <input id="prop-img-alt" class="input" type="text" placeholder="图片说明文字" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="prop-img-src">图片地址 (URL)</label>
+              <div class="control-row">
+                <input id="prop-img-src" class="input input-mono" type="text" placeholder="https://..." />
+                <button id="btn-apply-img-src" class="btn btn-sm" type="button">应用</button>
+              </div>
+            </div>
+            <button id="btn-upload-img" class="btn" type="button">
+              <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+              <span>上传本地图片（转 Base64 内嵌）</span>
+            </button>
+            <input id="prop-img-file" type="file" accept="image/*" class="hidden" />
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 粘贴源码弹窗 -->
+  <div id="paste-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paste-modal-title">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <span id="paste-modal-title">粘贴单文件 HTML 源码</span>
+        <button id="btn-paste-close" class="btn btn-ghost btn-sm" type="button">关闭</button>
+      </div>
+      <div class="modal-body">
+        <textarea id="paste-html-input" class="modal-textarea" placeholder="在此粘贴完整的 &lt;!DOCTYPE html&gt;... 源码"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-paste-cancel" class="btn" type="button">取消</button>
+        <button id="btn-paste-confirm" class="btn btn-primary" type="button">加载到画布</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script type="module" src="/src/main.js"></script>
+  <script>
+    if (window.location.protocol === 'file:' && document.querySelector('script[src="/src/main.js"]')) {
+      window.location.replace('./dist/index.html');
+    }
+  </script>
+</body>
+</html>
