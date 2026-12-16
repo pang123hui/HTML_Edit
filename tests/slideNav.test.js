@@ -4,6 +4,7 @@ import {
   canNativeScrollInDirection,
   findPrimaryScrollContainer,
   findSlideElements,
+  getSlideProgress,
   navigateSlide
 } from '../src/core/slideNav.js';
 
@@ -224,5 +225,15 @@ describe('slideNav', () => {
     box.scrollTop = 400;
     expect(canNativeScrollInDirection(inner, doc, iframe.contentWindow, 0, 120)).toBe(false);
     expect(canNativeScrollInDirection(inner, doc, iframe.contentWindow, 0, -120)).toBe(true);
+  });
+
+  it('reports slide progress for multi-slide decks and null for single pages', () => {
+    const multi = createMockIframe(
+      '<body><section class="slide">1</section><section class="slide active">2</section><section class="slide">3</section></body>'
+    );
+    expect(getSlideProgress(multi)).toEqual({ current: 2, total: 3 });
+
+    const single = createMockIframe('<body><main>Single</main></body>');
+    expect(getSlideProgress(single)).toBeNull();
   });
 });

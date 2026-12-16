@@ -9,7 +9,9 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Zero Backend](https://img.shields.io/badge/Backend-Zero%20%E7%BA%AF%E5%89%8D%E7%AB%AF-10b981)
 ![Single File](https://img.shields.io/badge/Dist-Single%20HTML%20File-2563eb)
-![Tests](https://img.shields.io/badge/Tests-45%20Unit%20%2B%2014%20E2E-16a34a)
+[![CI & Pages](https://github.com/pang123hui/HTML_Edit/actions/workflows/ci-pages.yml/badge.svg)](https://github.com/pang123hui/HTML_Edit/actions/workflows/ci-pages.yml)
+
+**[在线体验 Live Demo](https://pang123hui.github.io/HTML_Edit/)** · **[下载离线单文件版 Releases](https://github.com/pang123hui/HTML_Edit/releases)**
 
 <br />
 
@@ -35,22 +37,22 @@ AI 工具非常擅长一键生成精美的单文件 HTML 网页、演示文稿�
 
 ### 1. 沙盒隔离导入与多页演示导航
 - **多种导入方式**：支持本地 `.html`/`.htm` 文件打开、源码粘贴弹窗、任意位置拖拽文件导入（穿透 `iframe` 且防遮罩卡死），以及内置 3 页分页示例一键体验。
-- **通用翻页调度**：顶栏「上一页 / 下一页」与鼠标滚轮无缝适配 Reveal.js、键盘驱动 PPT、原生翻页按钮、`transform` 轨道滑移及纵/横向滚动容器，并在长页内优先保留局部容器原生滚动。
-- **随时返回首页**：顶栏「返回」与品牌 Logo 一键关闭当前文档回到欢迎页（存在未保存修改时自动弹确认框保护）。
+- **通用翻页调度**：顶栏「上一页 / 下一页」（含多页实时页码指示 `1 / 13`）与鼠标滚轮无缝适配 Reveal.js、键盘驱动 PPT、原生翻页按钮、`transform` 轨道滑移及纵/横向滚动容器，并在长页内优先保留局部容器原生滚动。
+- **未保存防丢与返回首页**：顶栏「返回」与品牌 Logo 一键回到欢迎页；存在未保存改动时，关闭/刷新标签页（`beforeunload`）或打开/拖入/粘贴新文档均自动弹窗确认保护。
 
 ![HTML_Edit 欢迎首页](docs/images/welcome-home.png)
 
 ### 2. 所见即所得微调、8 向自由拉宽与悬浮快捷栏
-- **双击就地改字**：在任意文本元素上双击进入 `contenteditable` 编辑，粘贴自动转为纯文本、失焦自动提交。
-- **8 向自由缩放与拉宽合行**：选中框提供 8 个边缘/角点缩放手柄（按住 `Shift` 等比缩放），并在右侧面板提供「尺寸 (px)」精确输入与「自适应」重置；自动突破原网页 `max-width`、Flex 压缩与 `inline` 约束，轻松将多行大标题拉宽合并。
-- **像素级拖拽与快捷键**：按住元素或悬浮栏「拖动」手柄微调位置（`Shift` 锁定水平/垂直轴），支持方向键 `1px` / `Shift+方向键` `10px` 精调，以及父级选中、同级上移/下移、复制（自动 `id` 去重）和删除。
+- **双击改字与行内格式条**：在任意文本元素上双击进入 `contenteditable` 编辑，浮动格式条支持选中局部文字**加粗、斜体、局部改色与清除格式**；粘贴自动转为纯文本、失焦自动提交。
+- **8 向自由缩放与缩放舞台补偿**：选中框提供 8 个边缘/角点缩放手柄（按住 `Shift` 等比缩放），并在右侧面板提供「尺寸 (px)」精确输入与「自适应」重置；自动突破原网页 `max-width`、Flex 压缩与 `inline` 约束，并在 `transform: scale(...)` 缩放舞台下自动补偿鼠标位移与尺寸换算。
+- **像素级拖拽与快捷插入**：按住元素或悬浮栏「拖动」手柄微调位置（`Shift` 锁定水平/垂直轴），支持方向键 `1px` / `Shift+方向键` `10px` 精调，以及父级选中、同级上移/下移、复制（自动 `id` 去重）、`+ 文本` 插入新段落与删除。
 
 ![8 向拉宽合并多行大标题](docs/images/resize-merge-lines.png)
 
 ### 3. 实时属性面板与原位增量撤销重做
-- **实时样式联动**：基于 `getComputedStyle` 实时同步字号（`px`/`rem`）、字重、行高、文字对齐、前景/背景色（含透明切换）、Padding/Margin 滑块与四向输入、宽高尺寸、XY 偏移，以及 `<img>` 地址替换或本地图片转 Base64 内嵌。
+- **实时样式联动**：基于 `getComputedStyle` 实时同步字号（`px`/`rem`）、字重、行高、**字间距**、文字对齐、**圆角**、**透明度**、**层级 (`z-index` / 一键置顶)**、前景/背景色（含透明切换）、Padding/Margin 滑块与四向输入、宽高尺寸、XY 偏移，以及 `<img>` 地址替换或本地图片转 Base64 内嵌。
 - **原位增量撤销/重做（`Ctrl+Z` / `Ctrl+Y`）**：基于细粒度 DOM 命令栈（`CommandHistory`）原位修补 `attr` / `html` / `move` / `insert` / `remove`，**绝不重写 `body.innerHTML`**，完整保留第三方网页自带 `<script>` 运行状态、异步进场动画与 `<canvas>` 绘图内容。
-- **零污染单文件导出**：导出前在克隆树中彻底剥离 `data-htmledit-*`、`htmledit-*` 类、注入样式与临时 `contenteditable`，并还原页面原有 `contenteditable` 属性；支持浏览器下载或通过 File System Access API 一键覆写原文件。
+- **零污染导出与一键复制源码**：导出前在克隆树中彻底剥离编辑态注入属性与样式并精准保留页面原有 `contenteditable` 属性；支持一键「**复制源码**」、下载独立单文件 HTML 或通过 File System Access API 覆写原文件。
 
 ---
 
@@ -98,13 +100,13 @@ npm run build:bundle
 每次运行 `npm run build` 都会在生成 `dist/index.html` 后自动串行执行全部回归检查（任一环节失败即阻断构建）：
 
 ```bash
-npm test          # 运行 Vitest 单元、产物完整性与架构红线门禁（9 文件 45 条用例）
-npm run test:e2e  # 驱动无头 Edge/Chrome 对 dist/index.html 执行真实全链路 E2E（14 场景）
+npm test          # 运行 Vitest 单元、产物完整性与架构红线门禁（9 文件）
+npm run test:e2e  # 驱动无头 Edge/Chrome 对 dist/index.html 执行真实全链路 E2E（17 场景）
 npm run test:all  # 依次运行单元测试与真实浏览器 E2E
 ```
 
-- **架构红线门禁（[`tests/architectureGuard.test.js`](tests/architectureGuard.test.js)）**：自动扫描源码禁止整树重写 `body/documentElement.innerHTML`，并限制所有源码与测试脚本单文件 `≤ 800` 行。
-- **高复杂度 E2E 夹具矩阵（[`tests/e2e/fixtures.mjs`](tests/e2e/fixtures.mjs)）**：覆盖异步进场动画 + `<canvas>` + 键盘切页 PPT、动态 SVG/Canvas 图表、嵌套局部滚动 + 原生绝对定位元素、多行标题拉宽合行等真实复杂场景。
+- **架构红线门禁（[`tests/architectureGuard.test.js`](tests/architectureGuard.test.js)）**：自动扫描源码禁止整树重写 `body/documentElement.innerHTML`，并限制所有 `.js`/`.mjs`/`.css` 文件单文件 `≤ 800` 行。
+- **高复杂度 E2E 夹具矩阵（[`tests/e2e/fixtures.mjs`](tests/e2e/fixtures.mjs)）**：覆盖异步进场动画 + `<canvas>` + 键盘切页 PPT、动态 SVG/Canvas 图表、嵌套局部滚动 + 原生绝对定位元素、多行标题拉宽合行、`transform: scale` 缩放舞台、行内格式编辑等 17 个真实复杂场景。
 
 ---
 
@@ -170,7 +172,8 @@ HTML_Edit/
 │   │   └── demoDeck.js          # 内置 3 页分页示例演示文稿
 │   ├── styles/
 │   │   ├── tokens.css           # 设计令牌
-│   │   └── editor.css           # 工作台与手柄样式
+│   │   ├── editor.css           # 顶栏、画布与覆盖层样式
+│   │   └── inspector.css        # 右侧属性面板与行内格式条样式
 │   └── ui/
 │       ├── breadcrumbView.js    # 底部 DOM 层级面包屑
 │       ├── inspectorView.js     # 右侧属性与尺寸微调面板

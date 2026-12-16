@@ -4,6 +4,7 @@ import {
   computeDragDelta,
   computeResizeRect,
   readElementOffset,
+  readElementScale,
   readElementSize
 } from './domActions.js';
 
@@ -72,6 +73,7 @@ export function startDragSession({
   const doc = bridge.getDocument();
   const win = bridge.getWindow();
   const startOffset = readElementOffset(element, win);
+  const { scaleX, scaleY } = readElementScale(element);
   const origStyle = element.getAttribute('style');
 
   let active = immediate;
@@ -94,10 +96,10 @@ export function startDragSession({
     doc,
     onMove: (hostX, hostY, shiftKey) => {
       const delta = computeDragDelta({
-        startX: startHostX,
-        startY: startHostY,
-        currentX: hostX,
-        currentY: hostY,
+        startX: 0,
+        startY: 0,
+        currentX: (hostX - startHostX) / scaleX,
+        currentY: (hostY - startHostY) / scaleY,
         shiftKey
       });
       if (!active && Math.hypot(hostX - startHostX, hostY - startHostY) < 4) return;
@@ -157,6 +159,7 @@ export function startResizeSession({
   const origStyle = element.getAttribute('style');
   const startSize = readElementSize(element, win);
   const startOffset = readElementOffset(element, win);
+  const { scaleX, scaleY } = readElementScale(element);
 
   let moved = false;
 
@@ -170,10 +173,12 @@ export function startResizeSession({
     iframe,
     doc,
     onMove: (hostX, hostY, shiftKey) => {
-      const dx = Math.round(hostX - startHostX);
-      const dy = Math.round(hostY - startHostY);
-      if (!moved && Math.hypot(dx, dy) < 2) return;
+      const rawDx = hostX - startHostX;
+      const rawDy = hostY - startHostY;
+      if (!moved && Math.hypot(rawDx, rawDy) < 2) return;
       moved = true;
+      const dx = Math.round(rawDx / scaleX);
+      const dy = Math.round(rawDy / scaleY);
 
       const res = computeResizeRect({
         startWidth: startSize.width,

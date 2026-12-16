@@ -4,6 +4,7 @@
 
 ## 最近完成
 
+- **2026-12-16**：完成 `v0.2.0` 迭代包——拆分 `inspector.css` 与模块化 E2E（`helpers.mjs` / `scenarios-core.mjs` / `scenarios-advanced.mjs`）并清理历史死代码；修复原生 `contenteditable` 导出误删、`transform: scale` 舞台坐标补偿及 `beforeunload`/切换文档脏态防丢保护；新增字间距/圆角/透明度/层级置顶、顶栏多页页码指示、双击行内格式条（加粗/斜体/改色/清除）、悬浮栏 `+ 文本` 与「复制源码」，并新增 GitHub Actions CI + Pages 自动部署工作流。
 - **2026-12-16**：发布 GitHub Public 仓库 `pang123hui/HTML_Edit`；截取 3 张真实运行高清图升级简体中文图文首页 [`README.md`](README.md)，脱敏工作区记录并新增双远端一键同步脚本 [`scripts/sync-remotes.mjs`](scripts/sync-remotes.mjs)（`npm run sync`）。
 - **2026-12-16**：新增选中框 8 向自由拉宽/拉高（[`src/core/transformSession.js`](src/core/transformSession.js) + [`src/ui/overlayView.js`](src/ui/overlayView.js)）与右侧面板「尺寸 (px)」调节，支持自动解除 `max-width` / Flex 压缩限制以便合并多行文本折行，并完整接入原位撤销重做（含场景 14 E2E 验证）；同时移除实用性较低的「隐藏」按钮及 `hideElement`。
 - **2026-12-16**：固化复盘防线——新增 [`tests/architectureGuard.test.js`](tests/architectureGuard.test.js)（禁止 `body/documentElement.innerHTML` 整树覆盖与全仓 `≤ 800` 行门禁）及高复杂度 E2E 夹具矩阵 [`tests/e2e/fixtures.mjs`](tests/e2e/fixtures.mjs)（异步进场动画 + Canvas + 键盘翻页 PPT、动态 SVG+Canvas 图表、嵌套局部滚动与原生绝对定位页，12 组 E2E 覆盖 13 大场景全绿）；同时修复属性面板数字/滑块/下拉控件聚焦时 `Ctrl+Z`/`Ctrl+Y` 直达画布撤销重做。

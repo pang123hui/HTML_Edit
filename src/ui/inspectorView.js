@@ -58,7 +58,14 @@ export function createInspectorView({
   const fontUnitSelect = document.getElementById('prop-font-unit');
   const fontWeightSelect = document.getElementById('prop-font-weight');
   const lineHeightInput = document.getElementById('prop-line-height');
+  const letterSpacingInput = document.getElementById('prop-letter-spacing');
   const alignButtons = Array.from(document.querySelectorAll('.align-btn[data-align]'));
+
+  const borderRadiusInput = document.getElementById('prop-border-radius');
+  const zIndexInput = document.getElementById('prop-z-index');
+  const btnBringFront = document.getElementById('btn-bring-front');
+  const opacityRange = document.getElementById('prop-opacity');
+  const opacityVal = document.getElementById('prop-opacity-val');
 
   const colorPicker = document.getElementById('prop-color-picker');
   const colorText = document.getElementById('prop-color-text');
@@ -247,6 +254,15 @@ export function createInspectorView({
       Array.from(fontWeightSelect.options).some((opt) => opt.value === weight) ? weight : '400';
 
     syncLineHeightField(cs);
+    letterSpacingInput.value =
+      cs.letterSpacing === 'normal' ? '0' : String(parsePxNumber(cs.letterSpacing));
+    borderRadiusInput.value = String(Math.round(parsePxNumber(cs.borderRadius)));
+    zIndexInput.value = cs.zIndex === 'auto' ? '0' : String(parseInt(cs.zIndex, 10) || 0);
+    const opNum = parseFloat(cs.opacity);
+    const opPct = Math.round((Number.isFinite(opNum) ? opNum : 1) * 100);
+    opacityRange.value = String(Math.min(100, Math.max(0, opPct)));
+    opacityVal.textContent = `${opacityRange.value}%`;
+    updateRangeTrack(opacityRange);
 
     const align = cs.textAlign === 'start' ? 'left' : cs.textAlign;
     for (const btn of alignButtons) {
@@ -395,6 +411,76 @@ export function createInspectorView({
       el.style.lineHeight = String(val);
     });
   });
+
+  letterSpacingInput.addEventListener('input', () => {
+    const val = parseFloat(letterSpacingInput.value);
+    if (!Number.isFinite(val)) return;
+    applyLive((el) => {
+      el.style.letterSpacing = `${val}px`;
+    });
+  });
+  letterSpacingInput.addEventListener('change', () => {
+    const val = parseFloat(letterSpacingInput.value);
+    if (!Number.isFinite(val)) return;
+    applyAndCommit((el) => {
+      el.style.letterSpacing = `${val}px`;
+    });
+  });
+
+  borderRadiusInput.addEventListener('input', () => {
+    const val = parseFloat(borderRadiusInput.value);
+    if (!Number.isFinite(val) || val < 0) return;
+    applyLive((el) => {
+      el.style.borderRadius = `${val}px`;
+    });
+  });
+  borderRadiusInput.addEventListener('change', () => {
+    const val = parseFloat(borderRadiusInput.value);
+    if (!Number.isFinite(val) || val < 0) return;
+    applyAndCommit((el) => {
+      el.style.borderRadius = `${val}px`;
+    });
+  });
+
+  function applyZIndex(val, commit) {
+    if (!currentEl || !currentWin || !Number.isFinite(val)) return;
+    const fn = (el) => {
+      if (!el.style.position && currentWin.getComputedStyle(el).position === 'static') {
+        el.style.position = 'relative';
+      }
+      el.style.zIndex = String(Math.round(val));
+    };
+    if (commit) applyAndCommit(fn);
+    else applyLive(fn);
+  }
+
+  zIndexInput.addEventListener('input', () => applyZIndex(parseInt(zIndexInput.value, 10), false));
+  zIndexInput.addEventListener('change', () => applyZIndex(parseInt(zIndexInput.value, 10), true));
+
+  btnBringFront.addEventListener('click', () => {
+    if (!currentEl || !currentWin) return;
+    const siblings = Array.from(currentEl.parentElement?.children || []);
+    let maxZ = 0;
+    for (const sib of siblings) {
+      if (sib === currentEl) continue;
+      const z = parseInt(currentWin.getComputedStyle(sib).zIndex, 10);
+      if (Number.isFinite(z) && z > maxZ) maxZ = z;
+    }
+    const nextZ = Math.max(maxZ + 1, 1);
+    zIndexInput.value = String(nextZ);
+    applyZIndex(nextZ, true);
+    onNotify(`已将元素置顶 (z-index: ${nextZ})。`);
+  });
+
+  opacityRange.addEventListener('input', () => {
+    const pct = Math.min(100, Math.max(0, Math.round(Number(opacityRange.value) || 0)));
+    opacityVal.textContent = `${pct}%`;
+    updateRangeTrack(opacityRange);
+    applyLive((el) => {
+      el.style.opacity = String(pct / 100);
+    });
+  });
+  opacityRange.addEventListener('change', commitStyleBaseline);
 
   for (const btn of alignButtons) {
     btn.addEventListener('click', () => {

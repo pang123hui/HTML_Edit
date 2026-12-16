@@ -10,10 +10,12 @@ import {
   duplicateElement,
   formatElementLabel,
   getElementPath,
+  insertTextElementAfter,
   isEditableTextElement,
   moveElementDown,
   moveElementUp,
   readElementOffset,
+  readElementScale,
   readElementSize,
   resetElementOffset,
   resetElementSize,
@@ -259,5 +261,26 @@ describe('domActions', () => {
 
     resetElementSize(title);
     expect(title.hasAttribute('style')).toBe(false);
+  });
+
+  it('detects CSS transform scale via readElementScale and inserts text element cleanly', () => {
+    const doc = new DOMParser().parseFromString(
+      '<body><div id="stage"><h1 id="scaled-h1">Title</h1></div></body>',
+      'text/html'
+    );
+    const stage = doc.getElementById('stage');
+    const h1 = doc.getElementById('scaled-h1');
+
+    Object.defineProperty(stage, 'offsetWidth', { value: 1000, configurable: true });
+    Object.defineProperty(stage, 'offsetHeight', { value: 500, configurable: true });
+    stage.getBoundingClientRect = () => ({ width: 500, height: 250 });
+    h1.getBoundingClientRect = () => ({ width: 200, height: 50 });
+
+    expect(readElementScale(h1)).toEqual({ scaleX: 0.5, scaleY: 0.5 });
+    expect(readElementSize(h1, window)).toEqual({ width: 400, height: 100 });
+
+    const inserted = insertTextElementAfter(h1, doc);
+    expect(inserted.tagName).toBe('P');
+    expect(h1.nextElementSibling).toBe(inserted);
   });
 });

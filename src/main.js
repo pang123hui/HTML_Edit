@@ -1,10 +1,12 @@
 import './styles/tokens.css';
 import './styles/editor.css';
+import './styles/inspector.css';
 import {
   applyElementOffset,
   deleteElement,
   duplicateElement,
   getSelectableParent,
+  insertTextElementAfter,
   moveElementDown,
   moveElementUp,
   readElementOffset
@@ -21,7 +23,7 @@ import {
 import { applyEditCommand, CommandHistory } from './core/history.js';
 import { createIframeBridge } from './core/iframeBridge.js';
 import { serializeCleanDocument } from './core/serializer.js';
-import { navigateSlide } from './core/slideNav.js';
+import { getSlideProgress, navigateSlide } from './core/slideNav.js';
 import { startDragSession, startResizeSession } from './core/transformSession.js';
 import { DEMO_HTML } from './samples/demoDeck.js';
 import { createBreadcrumbView } from './ui/breadcrumbView.js';
@@ -49,10 +51,12 @@ const btnEmptyDemo = document.getElementById('btn-empty-demo');
 
 const btnPrevPage = document.getElementById('btn-prev-page');
 const btnNextPage = document.getElementById('btn-next-page');
+const slidePageBadge = document.getElementById('slide-page-badge');
 const btnModeEdit = document.getElementById('mode-edit');
 const btnModePreview = document.getElementById('mode-preview');
 const btnUndo = document.getElementById('btn-undo');
 const btnRedo = document.getElementById('btn-redo');
+const btnCopyHtml = document.getElementById('btn-copy-html');
 const btnSaveFile = document.getElementById('btn-save-file');
 const btnExportHtml = document.getElementById('btn-export-html');
 
@@ -98,6 +102,17 @@ const overlayView = createOverlayView({
       onRefreshOverlays: refreshOverlays,
       onCommitEdit: recordEditCommand
     });
+  },
+  onInlineFormat: (command, value) => {
+    state.bridge?.applyInlineFormat(command, value);
+    refreshOverlays();
+  },
+  onInlineFormatStart: () => {
+    state.bridge?.saveEditingSelection();
+    state.bridge?.setSuppressEditBlur(true);
+  },
+  onInlineFormatEnd: () => {
+    state.bridge?.setSuppressEditBlur(false);
   }
 });
 
@@ -117,6 +132,22 @@ const pasteModal = createPasteModal({
   onError: (msg) => showToast(msg, 'error')
 });
 
+function updateSlideProgress() {
+  const progress = state.isLoaded && state.bridge ? getSlideProgress(iframe) : null;
+  if (progress) {
+    slidePageBadge.textContent = `${progress.current} / ${progress.total}`;
+    slidePageBadge.classList.remove('hidden');
+  } else {
+    slidePageBadge.textContent = '';
+    slidePageBadge.classList.add('hidden');
+  }
+}
+
+function confirmDiscardIfDirty() {
+  if (!state.isLoaded || !state.isDirty) return true;
+  return window.confirm('当前文档有未保存的修改，确定放弃当前修改并继续吗？');
+}
+
 function updateDocumentHeader() {
   docNameEl.textContent = state.fileName || '未加载文档';
   dirtyDotEl.classList.toggle('hidden', !state.isDirty);
@@ -124,10 +155,12 @@ function updateDocumentHeader() {
   btnBackHome.disabled = !state.isLoaded;
   btnPrevPage.disabled = !state.isLoaded;
   btnNextPage.disabled = !state.isLoaded;
+  btnCopyHtml.disabled = !state.isLoaded;
   btnExportHtml.disabled = !state.isLoaded;
   const canSaveDirect = Boolean(state.isLoaded && state.fileHandle && supportsFileSystemAccess());
   btnSaveFile.classList.toggle('hidden', !canSaveDirect);
   btnSaveFile.disabled = !canSaveDirect;
+  updateSlideProgress();
 }
 
 function recordEditCommand(command) {
@@ -160,6 +193,7 @@ function applyHistoryStep(direction) {
 }
 
 function refreshOverlays() {
+  updateSlideProgress();
   if (!state.bridge) {
     overlayView.clear();
     return;
@@ -239,13 +273,7 @@ function handlePageNavigate(direction, { source = 'button' } = {}) {
 }
 
 function handleReturnHome() {
-  if (!state.isLoaded) return;
-  if (
-    state.isDirty &&
-    !window.confirm('当前文档有未保存的修改，确定返回首页并关闭当前文档吗？')
-  ) {
-    return;
-  }
+  if (!state.isLoaded || !confirmDiscardIfDirty()) return;
   state.bridge?.destroy();
   state.bridge = null;
   iframe.onload = null;
@@ -355,6 +383,22 @@ function handleElementAction(action) {
     }
     return;
   }
+  if (action === 'insert-text') {
+    const inserted = insertTextElementAfter(target, state.bridge.getDocument());
+    if (inserted) {
+      selectElement(inserted);
+      recordEditCommand({
+        type: 'insert',
+        element: inserted,
+        parent: inserted.parentNode,
+        nextSibling: inserted.nextSibling,
+        selectOnUndo: target,
+        selectOnRedo: inserted
+      });
+      showToast('已插入新文本块，双击即可改字。', 'success');
+    }
+    return;
+  }
   if (action === 'delete') {
     const parent = target.parentNode;
     const nextSibling = target.nextSibling;
@@ -397,6 +441,29 @@ async function handleSaveDirect() {
   }
 }
 
+async function handleCopyHtml() {
+  if (!state.bridge) return;
+  try {
+    state.bridge.commitEditing();
+    const cleanHtml = serializeCleanDocument(state.bridge.getDocument());
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(cleanHtml);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = cleanHtml;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    showToast('已复制纯净单文件 HTML 源码。', 'success');
+  } catch (error) {
+    showToast(error.message || '复制源码失败。', 'error');
+  }
+}
+
 function handleExportHtml() {
   if (!state.bridge) return;
   try {
@@ -420,7 +487,7 @@ function clearDropOverlay() {
 
 async function importDroppedFile(file) {
   clearDropOverlay();
-  if (!file) return;
+  if (!file || !confirmDiscardIfDirty()) return;
   try {
     const result = await readDroppedFile(file);
     loadHtmlSource(result.content, { name: result.name, handle: null });
@@ -511,6 +578,7 @@ function loadHtmlSource(html, { name, handle }) {
 }
 
 async function handleOpenFileClick() {
+  if (!confirmDiscardIfDirty()) return;
   try {
     const result = await openHtmlFile();
     if (result) {
@@ -546,10 +614,15 @@ btnBrandHome.addEventListener('click', handleReturnHome);
 btnBackHome.addEventListener('click', handleReturnHome);
 btnOpenFile.addEventListener('click', handleOpenFileClick);
 btnEmptyOpen.addEventListener('click', handleOpenFileClick);
-btnPasteHtml.addEventListener('click', () => pasteModal.open());
+btnPasteHtml.addEventListener('click', () => {
+  if (confirmDiscardIfDirty()) pasteModal.open();
+});
 btnEmptyPaste.addEventListener('click', () => pasteModal.open());
 
-const loadDemo = () => loadHtmlSource(DEMO_HTML, { name: 'html-edit-demo.html', handle: null });
+const loadDemo = () => {
+  if (!confirmDiscardIfDirty()) return;
+  loadHtmlSource(DEMO_HTML, { name: 'html-edit-demo.html', handle: null });
+};
 btnLoadDemo.addEventListener('click', loadDemo);
 btnEmptyDemo.addEventListener('click', loadDemo);
 
@@ -570,8 +643,16 @@ for (const btn of viewportButtons) {
 canvasFrame.addEventListener('transitionend', refreshOverlays);
 btnUndo.addEventListener('click', handleUndo);
 btnRedo.addEventListener('click', handleRedo);
+btnCopyHtml.addEventListener('click', handleCopyHtml);
 btnSaveFile.addEventListener('click', handleSaveDirect);
 btnExportHtml.addEventListener('click', handleExportHtml);
+
+window.addEventListener('beforeunload', (event) => {
+  if (state.isLoaded && state.isDirty) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
 
 // 宿主窗口统一拖拽上传支持（覆盖 iframe 与非画布区域并防遮罩卡死）
 window.addEventListener('dragenter', (event) => {

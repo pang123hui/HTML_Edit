@@ -463,3 +463,35 @@ export function navigateSlide(iframe, direction, { passthrough } = {}) {
 
   return scrollFallbackViewport(doc, win, container, isNext);
 }
+
+/**
+ * 读取当前演示文档的分页进度（1-based），单页文档返回 null。
+ * @param {HTMLIFrameElement|null} iframe
+ * @returns {{ current: number, total: number }|null}
+ */
+export function getSlideProgress(iframe) {
+  const doc = iframe?.contentDocument;
+  const win = iframe?.contentWindow;
+  if (!doc || !win) return null;
+
+  if (
+    win.Reveal &&
+    typeof win.Reveal.getTotalSlides === 'function' &&
+    typeof win.Reveal.getIndices === 'function'
+  ) {
+    const total = win.Reveal.getTotalSlides();
+    const indices = win.Reveal.getIndices();
+    if (total >= 2) {
+      return {
+        current: Math.min(total, Math.max(1, (indices?.h || 0) + 1)),
+        total
+      };
+    }
+  }
+
+  const slides = findSlideElements(doc);
+  if (slides.length < 2) return null;
+  const container = findPrimaryScrollContainer(doc, win);
+  const currentIdx = findCurrentSlideIndex(slides, doc, win, container);
+  return { current: currentIdx + 1, total: slides.length };
+}

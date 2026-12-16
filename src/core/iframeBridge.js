@@ -54,6 +54,8 @@ export function createIframeBridge(iframe, handlers) {
   let passthroughEvents = false;
   let lastWheelNavAt = 0;
   let wheelPreState = null;
+  let suppressEditBlur = false;
+  let savedEditRange = null;
 
   function injectEditorStyle() {
     styleEl = doc.createElement('style');
@@ -97,6 +99,8 @@ export function createIframeBridge(iframe, handlers) {
     const prevHtml = beforeEditHtml;
     const changed = activeEl.innerHTML !== prevHtml;
     beforeEditHtml = '';
+    savedEditRange = null;
+    suppressEditBlur = false;
     if (commit && changed) {
       handlers.onContentCommit?.({
         element: activeEl,
@@ -128,7 +132,34 @@ export function createIframeBridge(iframe, handlers) {
   }
 
   function handleEditBlur() {
+    if (suppressEditBlur) return;
     stopEditing(true);
+  }
+
+  function saveEditingSelection() {
+    if (!editingEl) {
+      savedEditRange = null;
+      return;
+    }
+    const sel = doc.getSelection();
+    savedEditRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
+  }
+
+  function applyInlineFormat(command, value = null) {
+    if (!editingEl) return false;
+    editingEl.focus();
+    if (savedEditRange) {
+      const sel = doc.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(savedEditRange);
+    }
+    if (command === 'foreColor') {
+      doc.execCommand('styleWithCSS', false, true);
+    }
+    const ok = doc.execCommand(command, false, value);
+    saveEditingSelection();
+    handlers.onLayoutChange?.();
+    return ok;
   }
 
   function handleEditPaste(event) {
@@ -423,6 +454,11 @@ export function createIframeBridge(iframe, handlers) {
     selectElement: setSelectedElement,
     isEditing: () => Boolean(editingEl),
     commitEditing: () => stopEditing(true),
+    setSuppressEditBlur: (flag) => {
+      suppressEditBlur = Boolean(flag);
+    },
+    saveEditingSelection,
+    applyInlineFormat,
     suppressNextClick: () => {
       suppressClickOnce = true;
       setTimeout(() => {

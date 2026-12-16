@@ -178,6 +178,20 @@ export function duplicateElement(el) {
 }
 
 /**
+ * 在目标元素后插入一段干净的可编辑文本块。
+ * @param {Element|null} target
+ * @param {Document|null} doc
+ * @returns {Element|null}
+ */
+export function insertTextElementAfter(target, doc) {
+  if (!target || !doc || !target.parentNode) return null;
+  const p = doc.createElement('p');
+  p.textContent = '双击编辑新增文本';
+  target.after(p);
+  return p;
+}
+
+/**
  * 删除元素。
  * @param {Element} el
  */
@@ -321,8 +335,34 @@ function parseCssPx(value) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function clampScale(value) {
+  return Number.isFinite(value) && value >= 0.05 && value <= 10 ? value : 1;
+}
+
 /**
- * 读取元素当前可视化渲染尺寸（整数像素）。
+ * 探测元素及其祖先 CSS transform 缩放系数（用于缩放舞台的坐标补偿）。
+ * @param {Element|null} el
+ * @returns {{ scaleX: number, scaleY: number }}
+ */
+export function readElementScale(el) {
+  let cur = el;
+  while (cur && cur.nodeType === 1) {
+    if (cur.offsetWidth > 0 && cur.offsetHeight > 0 && typeof cur.getBoundingClientRect === 'function') {
+      const rect = cur.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        return {
+          scaleX: clampScale(rect.width / cur.offsetWidth),
+          scaleY: clampScale(rect.height / cur.offsetHeight)
+        };
+      }
+    }
+    cur = cur.parentElement;
+  }
+  return { scaleX: 1, scaleY: 1 };
+}
+
+/**
+ * 读取元素当前逻辑像素尺寸（自动扣除祖先 CSS transform 缩放）。
  * @param {Element|null} el
  * @param {Window|null} win
  * @returns {{ width: number, height: number }}
@@ -331,9 +371,10 @@ export function readElementSize(el, win) {
   if (!el) return { width: 0, height: 0 };
   const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
   if (rect && (rect.width > 0 || rect.height > 0)) {
+    const { scaleX, scaleY } = readElementScale(el);
     return {
-      width: Math.round(rect.width),
-      height: Math.round(rect.height)
+      width: Math.round(rect.width / scaleX),
+      height: Math.round(rect.height / scaleY)
     };
   }
   const cs = win?.getComputedStyle?.(el);

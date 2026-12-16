@@ -33,9 +33,9 @@ describe('architectureGuard', () => {
     }
   });
 
-  it('keeps every source and test script within 800 lines', () => {
+  it('keeps every source, style, and test file within 800 lines', () => {
     const codeFiles = [
-      ...collectFiles(path.join(ROOT_DIR, 'src'), ['.js']),
+      ...collectFiles(path.join(ROOT_DIR, 'src'), ['.js', '.css']),
       ...collectFiles(path.join(ROOT_DIR, 'tests'), ['.js', '.mjs'])
     ];
 

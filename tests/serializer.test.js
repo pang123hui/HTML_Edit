@@ -3,7 +3,6 @@ import {
   EDITING_ATTR,
   INTERNAL_ATTR,
   ORIG_CE_ATTR,
-  serializeCleanBodyHtml,
   serializeCleanDocument,
   serializeDoctype
 } from '../src/core/serializer.js';
@@ -67,20 +66,19 @@ describe('serializer', () => {
     expect(output).not.toContain(EDITING_ATTR);
   });
 
-  it('extracts clean body innerHTML for history snapshots', () => {
+  it('preserves native contenteditable when not actively edited by HTML_Edit', () => {
     const doc = createDomFromHtml(`
       <!DOCTYPE html>
       <html>
-        <body class="htmledit-edit-mode">
-          <section class="card htmledit-selected">Card 1</section>
-          <div ${INTERNAL_ATTR}="true">Overlay</div>
+        <body>
+          <div id="native-ce" contenteditable="true">User Editable</div>
+          <div id="native-plain" contenteditable="plaintext-only">Plain</div>
         </body>
       </html>
     `);
 
-    const bodyHtml = serializeCleanBodyHtml(doc);
-    expect(bodyHtml).toContain('<section class="card">Card 1</section>');
-    expect(bodyHtml).not.toContain('htmledit-selected');
-    expect(bodyHtml).not.toContain(INTERNAL_ATTR);
+    const output = serializeCleanDocument(doc);
+    expect(output).toContain('<div id="native-ce" contenteditable="true">User Editable</div>');
+    expect(output).toContain('<div id="native-plain" contenteditable="plaintext-only">Plain</div>');
   });
 });

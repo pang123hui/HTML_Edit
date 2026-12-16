@@ -23,12 +23,18 @@ function applyRect(el, rect) {
  * @param {(action: string) => void} options.onAction
  * @param {((coords: { clientX: number, clientY: number }) => void)} [options.onDragHandleMouseDown]
  * @param {((info: { direction: string, clientX: number, clientY: number }) => void)} [options.onResizeHandleMouseDown]
+ * @param {((command: string, value?: string) => void)} [options.onInlineFormat]
+ * @param {(() => void)} [options.onInlineFormatStart]
+ * @param {(() => void)} [options.onInlineFormatEnd]
  */
 export function createOverlayView({
   iframe,
   onAction,
   onDragHandleMouseDown,
-  onResizeHandleMouseDown
+  onResizeHandleMouseDown,
+  onInlineFormat,
+  onInlineFormatStart,
+  onInlineFormatEnd
 }) {
   const layer = document.getElementById('overlay-layer');
   const hoverBox = document.getElementById('hover-box');
@@ -37,6 +43,8 @@ export function createOverlayView({
   const selectedTag = document.getElementById('selected-tag');
   const dragCoordBadge = document.getElementById('drag-coord-badge');
   const toolbar = document.getElementById('floating-toolbar');
+  const formatBar = document.getElementById('inline-format-bar');
+  const foreColorInput = document.getElementById('inline-forecolor');
 
   const btnDrag = toolbar.querySelector('[data-action="drag"]');
   const btnParent = toolbar.querySelector('[data-action="parent"]');
@@ -67,6 +75,32 @@ export function createOverlayView({
     const button = event.target.closest('button[data-action]');
     if (!button || button.disabled || button.dataset.action === 'drag') return;
     onAction(button.dataset.action);
+  });
+
+  formatBar?.addEventListener('mousedown', (event) => {
+    if (event.target === foreColorInput) {
+      onInlineFormatStart?.();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  });
+
+  formatBar?.addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-format]');
+    if (!button) return;
+    onInlineFormat?.(button.dataset.format);
+  });
+
+  foreColorInput?.addEventListener('input', () => {
+    onInlineFormat?.('foreColor', foreColorInput.value);
+  });
+  foreColorInput?.addEventListener('change', () => {
+    onInlineFormat?.('foreColor', foreColorInput.value);
+    onInlineFormatEnd?.();
+  });
+  foreColorInput?.addEventListener('blur', () => {
+    onInlineFormatEnd?.();
   });
 
   function getIframeMetrics() {
@@ -110,16 +144,37 @@ export function createOverlayView({
     hoverBox.classList.remove('box-hidden');
   }
 
+  function positionFloatingBar(barEl, rect, metrics) {
+    barEl.classList.remove('box-hidden');
+    const barRect = barEl.getBoundingClientRect();
+    const pos = computeToolbarPosition({
+      targetRect: rect,
+      toolbarSize: {
+        width: barRect.width || 300,
+        height: barRect.height || 34
+      },
+      layerSize: {
+        width: metrics.layerRect.width,
+        height: metrics.layerRect.height
+      }
+    });
+    barEl.style.left = `${pos.left}px`;
+    barEl.style.top = `${pos.top}px`;
+    return pos;
+  }
+
   function updateSelected(el, { isEditing = false, isPreview = false, isDragging = false } = {}) {
     if (!el || !el.isConnected || isPreview) {
       selectedBox.classList.add('box-hidden');
       toolbar.classList.add('box-hidden');
+      formatBar?.classList.add('box-hidden');
       return;
     }
     const metrics = getIframeMetrics();
     if (!metrics) {
       selectedBox.classList.add('box-hidden');
       toolbar.classList.add('box-hidden');
+      formatBar?.classList.add('box-hidden');
       return;
     }
 
@@ -133,6 +188,7 @@ export function createOverlayView({
     if (!rect.visible) {
       selectedBox.classList.add('box-hidden');
       toolbar.classList.add('box-hidden');
+      formatBar?.classList.add('box-hidden');
       return;
     }
 
@@ -141,33 +197,28 @@ export function createOverlayView({
     selectedBox.classList.toggle('is-editing', isEditing);
     selectedBox.classList.remove('box-hidden');
 
-    if (isEditing || isDragging) {
+    if (isDragging) {
       toolbar.classList.add('box-hidden');
-      if (isDragging) {
-        selectedTag.classList.add('tag-bottom');
+      formatBar?.classList.add('box-hidden');
+      selectedTag.classList.add('tag-bottom');
+      return;
+    }
+
+    if (isEditing) {
+      toolbar.classList.add('box-hidden');
+      if (formatBar) {
+        const pos = positionFloatingBar(formatBar, rect, metrics);
+        selectedTag.classList.toggle('tag-bottom', pos.placement === 'top');
       }
       return;
     }
 
+    formatBar?.classList.add('box-hidden');
     btnParent.disabled = !getSelectableParent(el, metrics.doc);
     btnUp.disabled = !canMoveUp(el);
     btnDown.disabled = !canMoveDown(el);
 
-    toolbar.classList.remove('box-hidden');
-    const toolbarRect = toolbar.getBoundingClientRect();
-    const pos = computeToolbarPosition({
-      targetRect: rect,
-      toolbarSize: {
-        width: toolbarRect.width || 300,
-        height: toolbarRect.height || 34
-      },
-      layerSize: {
-        width: metrics.layerRect.width,
-        height: metrics.layerRect.height
-      }
-    });
-    toolbar.style.left = `${pos.left}px`;
-    toolbar.style.top = `${pos.top}px`;
+    const pos = positionFloatingBar(toolbar, rect, metrics);
     selectedTag.classList.toggle('tag-bottom', pos.placement === 'top');
   }
 
@@ -185,6 +236,7 @@ export function createOverlayView({
     hoverBox.classList.add('box-hidden');
     selectedBox.classList.add('box-hidden');
     toolbar.classList.add('box-hidden');
+    formatBar?.classList.add('box-hidden');
     setDragFeedback(null);
   }
 

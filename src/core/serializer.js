@@ -31,7 +31,7 @@ function cleanSingleElement(el) {
     if (originalCe !== null) {
       el.setAttribute('contenteditable', originalCe);
     }
-  } else if (el.hasAttribute('contenteditable')) {
+  } else if (el.hasAttribute(EDITING_ATTR)) {
     el.removeAttribute('contenteditable');
   }
 
@@ -91,18 +91,4 @@ export function serializeCleanDocument(doc) {
   const doctypeStr = serializeDoctype(doc.doctype);
   const htmlStr = clonedHtml.outerHTML;
   return doctypeStr ? `${doctypeStr}\n${htmlStr}` : htmlStr;
-}
-
-/**
- * 提取纯净的 body.innerHTML，用于快速构建撤销/重做快照。
- * @param {Document} doc
- * @returns {string}
- */
-export function serializeCleanBodyHtml(doc) {
-  if (!doc || !doc.body) {
-    throw new Error('无法提取正文：文档缺少 body 节点。');
-  }
-  const clonedBody = doc.body.cloneNode(true);
-  cleanElementTree(clonedBody);
-  return clonedBody.innerHTML;
 }
