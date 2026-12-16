@@ -446,17 +446,27 @@ async function handleCopyHtml() {
   try {
     state.bridge.commitEditing();
     const cleanHtml = serializeCleanDocument(state.bridge.getDocument());
+    let copied = false;
     if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(cleanHtml);
-    } else {
+      try {
+        await navigator.clipboard.writeText(cleanHtml);
+        copied = true;
+      } catch {
+        // file:// 或受限上下文下自动降级为 execCommand('copy')
+      }
+    }
+    if (!copied) {
       const ta = document.createElement('textarea');
       ta.value = cleanHtml;
       ta.style.position = 'fixed';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      document.execCommand('copy');
+      copied = document.execCommand('copy');
       ta.remove();
+    }
+    if (!copied) {
+      throw new Error('当前环境禁止访问剪贴板。');
     }
     showToast('已复制纯净单文件 HTML 源码。', 'success');
   } catch (error) {

@@ -16,6 +16,7 @@ describe('distIntegrity', () => {
     expect(html).not.toMatch(/<script[^>]+src=["']\/src\//i);
     expect(html).not.toMatch(/<script[^>]+src=["']\/assets\//i);
     expect(html).not.toMatch(/<link[^>]+href=["']\/assets\//i);
+    expect(html).not.toContain('data-dev-file-redirect');
 
     const requiredIds = [
       'btn-brand-home',

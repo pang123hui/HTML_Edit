@@ -392,7 +392,28 @@ async function testInlineFormatBarAndCopyCleanHtml(browser) {
 
   await page.click('#btn-copy-html');
   await waitForToast(page, '已复制纯净单文件 HTML 源码');
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  let copied = '';
+  try {
+    copied = await page.evaluate(() => navigator.clipboard.readText());
+  } catch {
+    copied = '';
+  }
+  if (!copied) {
+    await page.evaluate(() => {
+      const ta = document.createElement('textarea');
+      ta.id = '__e2e_paste_probe';
+      ta.style.cssText = 'position:fixed;top:0;left:0;width:20px;height:20px;z-index:99999;';
+      document.body.appendChild(ta);
+      ta.focus();
+    });
+    await page.keyboard.press('Control+v');
+    copied = await page.evaluate(() => {
+      const ta = document.getElementById('__e2e_paste_probe');
+      const val = ta?.value || '';
+      ta?.remove();
+      return val;
+    });
+  }
   assert.ok(copied.includes(formattedHtml));
   assert.equal(copied.includes('data-htmledit-'), false);
   assert.equal(copied.includes('htmledit-selected'), false);

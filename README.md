@@ -9,15 +9,26 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 ![Zero Backend](https://img.shields.io/badge/Backend-Zero%20%E7%BA%AF%E5%89%8D%E7%AB%AF-10b981)
 ![Single File](https://img.shields.io/badge/Dist-Single%20HTML%20File-2563eb)
+[![Release](https://img.shields.io/github/v/release/pang123hui/HTML_Edit?label=Release&color=1f5eff)](https://github.com/pang123hui/HTML_Edit/releases/latest)
 [![CI & Pages](https://github.com/pang123hui/HTML_Edit/actions/workflows/ci-pages.yml/badge.svg)](https://github.com/pang123hui/HTML_Edit/actions/workflows/ci-pages.yml)
 
-**[在线体验 Live Demo](https://pang123hui.github.io/HTML_Edit/)** · **[下载离线单文件版 Releases](https://github.com/pang123hui/HTML_Edit/releases)**
+**[在线体验 Live Demo](https://pang123hui.github.io/HTML_Edit/)** · **[下载 v0.2.0 离线单文件版](https://github.com/pang123hui/HTML_Edit/releases/latest)** · **[版本发布记录 Releases](https://github.com/pang123hui/HTML_Edit/releases)**
 
 <br />
 
 ![HTML_Edit 主工作台](docs/images/editor-workspace.png)
 
 </div>
+
+---
+
+## 最新更新（v0.2.0）
+
+- **双击行内格式条**：选中局部文字即可加粗（`B`）、斜体（`I`）、局部改色（`A`）或一键清除格式，并完整接入原位撤销/重做。
+- **外观、层级与排版增强**：右侧面板新增**字间距**、**圆角**、**透明度**、**`z-index` 与一键置顶**；顶栏分页指示实时展示 `1 / 3` 当前页码。
+- **缩放舞台精准补偿**：支持对带 `transform: scale(...)` 的外部幻灯片舞台自动换算拖拽偏移与 8 向缩放尺寸。
+- **快捷插文本与一键复制源码**：悬浮工具栏新增 `+ 文本` 快捷插入，顶栏支持一键「复制源码」导出纯净 HTML。
+- **防丢与导出保护**：导出时完整保留原页面未编辑过的 `contenteditable` 区域；存在未保存改动时关闭页面或切换文档均会二次确认，并新增 GitHub Actions 自动测试 + Pages 在线部署流水线。
 
 ---
 
@@ -42,10 +53,12 @@ AI 工具非常擅长一键生成精美的单文件 HTML 网页、演示文稿�
 
 ![HTML_Edit 欢迎首页](docs/images/welcome-home.png)
 
-### 2. 所见即所得微调、8 向自由拉宽与悬浮快捷栏
-- **双击改字与行内格式条**：在任意文本元素上双击进入 `contenteditable` 编辑，浮动格式条支持选中局部文字**加粗、斜体、局部改色与清除格式**；粘贴自动转为纯文本、失焦自动提交。
+### 2. 所见即所得微调、行内格式与 8 向自由拉宽
+- **双击改字与行内格式条**：在任意文本元素上双击进入 `contenteditable` 编辑，浮动格式条支持选中局部文字**加粗（B）、斜体（I）、局部改色（A）与清除格式**；粘贴自动转为纯文本、失焦自动提交。
 - **8 向自由缩放与缩放舞台补偿**：选中框提供 8 个边缘/角点缩放手柄（按住 `Shift` 等比缩放），并在右侧面板提供「尺寸 (px)」精确输入与「自适应」重置；自动突破原网页 `max-width`、Flex 压缩与 `inline` 约束，并在 `transform: scale(...)` 缩放舞台下自动补偿鼠标位移与尺寸换算。
 - **像素级拖拽与快捷插入**：按住元素或悬浮栏「拖动」手柄微调位置（`Shift` 锁定水平/垂直轴），支持方向键 `1px` / `Shift+方向键` `10px` 精调，以及父级选中、同级上移/下移、复制（自动 `id` 去重）、`+ 文本` 插入新段落与删除。
+
+![双击改字与行内格式条](docs/images/inline-format.png)
 
 ![8 向拉宽合并多行大标题](docs/images/resize-merge-lines.png)
 
@@ -106,7 +119,8 @@ npm run test:all  # 依次运行单元测试与真实浏览器 E2E
 ```
 
 - **架构红线门禁（[`tests/architectureGuard.test.js`](tests/architectureGuard.test.js)）**：自动扫描源码禁止整树重写 `body/documentElement.innerHTML`，并限制所有 `.js`/`.mjs`/`.css` 文件单文件 `≤ 800` 行。
-- **高复杂度 E2E 夹具矩阵（[`tests/e2e/fixtures.mjs`](tests/e2e/fixtures.mjs)）**：覆盖异步进场动画 + `<canvas>` + 键盘切页 PPT、动态 SVG/Canvas 图表、嵌套局部滚动 + 原生绝对定位元素、多行标题拉宽合行、`transform: scale` 缩放舞台、行内格式编辑等 17 个真实复杂场景。
+- **高复杂度 E2E 夹具矩阵（[`tests/e2e/fixtures.mjs`](tests/e2e/fixtures.mjs)）**：覆盖异步进场动画 + `<canvas>` + 键盘切页 PPT、动态 SVG/Canvas 图表、嵌套局部滚动 + 原生绝对定位元素、多行标题拉宽合行、`transform: scale` 缩放舞台、行内格式编辑与源码复制等 17 个真实复杂场景。
+- **CI 持续集成与 Pages 自动发布（[`.github/workflows/ci-pages.yml`](.github/workflows/ci-pages.yml)）**：每次推送 `main` 自动执行单文件打包、Vitest 全部用例与无头 Chromium E2E，全部通过后自动更新 GitHub Pages 在线体验站点。
 
 ---
 

@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>HTML_Edit — 单文件 HTML 可视化微调工作台</title>
+  <script data-dev-file-redirect>
+    if (window.location.protocol === 'file:') {
+      if (typeof window.stop === 'function') window.stop();
+      window.location.replace('./dist/index.html');
+    }
+  </script>
 </head>
 <body>
   <div class="app-shell">
@@ -252,7 +258,7 @@
                     <line x1="12" y1="5" x2="12" y2="19" />
                     <line x1="5" y1="12" x2="19" y2="12" />
                   </svg>
-                  <span>+ 文本</span>
+                  <span>文本</span>
                 </button>
                 <button type="button" data-action="delete" class="danger" title="删除该元素 (Delete)">
                   <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -554,10 +560,5 @@
 
   <div id="toast-container" class="toast-container"></div>
   <script type="module" src="/src/main.js"></script>
-  <script>
-    if (window.location.protocol === 'file:' && document.querySelector('script[src="/src/main.js"]')) {
-      window.location.replace('./dist/index.html');
-    }
-  </script>
 </body>
 </html>
