@@ -16,6 +16,7 @@ import {
 import {
   buildExportFilename,
   downloadHtmlFile,
+  isFileDragEvent,
   openHtmlFile,
   readDroppedFile,
   saveToFileHandle,
@@ -40,6 +41,8 @@ const docNameEl = document.getElementById('doc-name');
 const dirtyDotEl = document.getElementById('dirty-dot');
 const viewportButtons = Array.from(document.querySelectorAll('.viewport-btn[data-viewport]'));
 
+const btnBrandHome = document.getElementById('btn-brand-home');
+const btnBackHome = document.getElementById('btn-back-home');
 const btnOpenFile = document.getElementById('btn-open-file');
 const btnPasteHtml = document.getElementById('btn-paste-html');
 const btnLoadDemo = document.getElementById('btn-load-demo');
@@ -109,6 +112,8 @@ const pasteModal = createPasteModal({
 function updateDocumentHeader() {
   docNameEl.textContent = state.fileName || '未加载文档';
   dirtyDotEl.classList.toggle('hidden', !state.isDirty);
+  btnBackHome.classList.toggle('hidden', !state.isLoaded);
+  btnBackHome.disabled = !state.isLoaded;
   btnPrevPage.disabled = !state.isLoaded;
   btnNextPage.disabled = !state.isLoaded;
   btnExportHtml.disabled = !state.isLoaded;
@@ -293,14 +298,54 @@ function startDragSession({ element, startHostX, startHostY, immediate = false }
   doc.addEventListener('mouseup', onFinish, true);
 }
 
-function handlePageNavigate(direction) {
+function handlePageNavigate(direction, { source = 'button' } = {}) {
   if (!state.bridge || !state.isLoaded) return;
   state.bridge.commitEditing();
   selectElement(null);
-  navigateSlide(iframe, direction, {
-    passthrough: (fn) => state.bridge.runWithKeyboardPassthrough(fn)
+  const result = navigateSlide(iframe, direction, {
+    passthrough: (fn) => state.bridge.runWithEventPassthrough(fn)
   });
+  if (source === 'button' && !result.ok) {
+    if (result.boundary === 'start') {
+      showToast('已经是第一页了');
+    } else if (result.boundary === 'end') {
+      showToast('已经是最后一页了');
+    } else if (result.method === 'unscrollable') {
+      showToast('当前页面为单页，无可翻页内容');
+    }
+  }
   setTimeout(() => refreshOverlays(), 220);
+  setTimeout(() => refreshOverlays(), 520);
+}
+
+function handleReturnHome() {
+  if (!state.isLoaded) return;
+  if (
+    state.isDirty &&
+    !window.confirm('当前文档有未保存的修改，确定返回首页并关闭当前文档吗？')
+  ) {
+    return;
+  }
+  state.bridge?.destroy();
+  state.bridge = null;
+  iframe.onload = null;
+  iframe.removeAttribute('srcdoc');
+  iframe.src = 'about:blank';
+
+  state.selectedEl = null;
+  state.hoveredEl = null;
+  state.fileName = null;
+  state.fileHandle = null;
+  state.isLoaded = false;
+  state.isDirty = false;
+  state.isDragging = false;
+
+  history.clear();
+  overlayView.clear();
+  inspectorView.update(null, null, null);
+  breadcrumbView.update(null, null);
+  emptyState.classList.remove('hidden');
+  updateDocumentHeader();
 }
 
 function setMode(nextMode) {
@@ -419,7 +464,27 @@ function handleExportHtml() {
   }
 }
 
+function showDropOverlay() {
+  stageWrap.classList.add('drag-over');
+}
+
+function clearDropOverlay() {
+  stageWrap.classList.remove('drag-over');
+}
+
+async function importDroppedFile(file) {
+  clearDropOverlay();
+  if (!file) return;
+  try {
+    const result = await readDroppedFile(file);
+    loadHtmlSource(result.content, { name: result.name, handle: null });
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+}
+
 function loadHtmlSource(html, { name, handle }) {
+  clearDropOverlay();
   if (typeof html !== 'string' || !html.trim()) {
     showToast('HTML 内容为空，无法加载。', 'error');
     return;
@@ -465,6 +530,9 @@ function loadHtmlSource(html, { name, handle }) {
           });
         },
         onNudge: (delta) => nudgeSelectedElement(delta),
+        onWheelNavigate: (dir) => handlePageNavigate(dir, { source: 'wheel' }),
+        onExternalFileDragEnter: showDropOverlay,
+        onExternalFileDrop: (file) => importDroppedFile(file),
         onShortcut: (cmd) => {
           if (cmd === 'undo') handleUndo();
           else if (cmd === 'redo') handleRedo();
@@ -494,6 +562,7 @@ function loadHtmlSource(html, { name, handle }) {
     }
   };
 
+  iframe.removeAttribute('src');
   iframe.srcdoc = html;
 }
 
@@ -519,6 +588,8 @@ function isHostInputFocused() {
 }
 
 // 绑定顶部按钮与空状态按钮
+btnBrandHome.addEventListener('click', handleReturnHome);
+btnBackHome.addEventListener('click', handleReturnHome);
 btnOpenFile.addEventListener('click', handleOpenFileClick);
 btnEmptyOpen.addEventListener('click', handleOpenFileClick);
 btnPasteHtml.addEventListener('click', () => pasteModal.open());
@@ -548,33 +619,52 @@ btnRedo.addEventListener('click', handleRedo);
 btnSaveFile.addEventListener('click', handleSaveDirect);
 btnExportHtml.addEventListener('click', handleExportHtml);
 
-// 拖拽上传支持
-stageWrap.addEventListener('dragover', (event) => {
+// 宿主窗口统一拖拽上传支持（覆盖 iframe 与非画布区域并防遮罩卡死）
+window.addEventListener('dragenter', (event) => {
+  if (!isFileDragEvent(event)) return;
   event.preventDefault();
-  stageWrap.classList.add('drag-over');
+  showDropOverlay();
 });
 
-stageWrap.addEventListener('dragleave', (event) => {
-  if (!stageWrap.contains(event.relatedTarget)) {
-    stageWrap.classList.remove('drag-over');
+window.addEventListener('dragover', (event) => {
+  if (!isFileDragEvent(event)) return;
+  event.preventDefault();
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = 'copy';
+  }
+  showDropOverlay();
+});
+
+window.addEventListener('dragleave', (event) => {
+  const outOfWindow =
+    event.clientX <= 0 ||
+    event.clientY <= 0 ||
+    event.clientX >= window.innerWidth ||
+    event.clientY >= window.innerHeight;
+  if (!event.relatedTarget || outOfWindow) {
+    clearDropOverlay();
   }
 });
 
-stageWrap.addEventListener('drop', async (event) => {
+window.addEventListener('drop', (event) => {
+  clearDropOverlay();
+  if (!isFileDragEvent(event)) return;
   event.preventDefault();
-  stageWrap.classList.remove('drag-over');
   const file = event.dataTransfer?.files?.[0];
-  if (!file) return;
-  try {
-    const result = await readDroppedFile(file);
-    loadHtmlSource(result.content, { name: result.name, handle: null });
-  } catch (error) {
-    showToast(error.message, 'error');
-  }
+  importDroppedFile(file);
 });
+
+window.addEventListener('dragend', clearDropOverlay);
+window.addEventListener('blur', clearDropOverlay);
+window.addEventListener('pointerdown', clearDropOverlay, true);
+document.addEventListener('visibilitychange', clearDropOverlay);
 
 // 宿主全局快捷键
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && stageWrap.classList.contains('drag-over')) {
+    clearDropOverlay();
+    return;
+  }
   if (isHostInputFocused() || !state.isLoaded) return;
   const mod = event.ctrlKey || event.metaKey;
   if (mod && event.key.toLowerCase() === 'z') {

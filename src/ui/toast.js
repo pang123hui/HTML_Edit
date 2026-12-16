@@ -1,7 +1,7 @@
 let toastContainer = null;
 
 function ensureContainer() {
-  if (!toastContainer) {
+  if (!toastContainer || !toastContainer.isConnected) {
     toastContainer = document.getElementById('toast-container');
   }
   return toastContainer;

@@ -172,6 +172,7 @@ export function createInspectorView({
 
     if (!currentEl || !currentWin) {
       chip.textContent = '未选中';
+      btnParent.disabled = true;
       emptyState.classList.remove('hidden');
       body.classList.add('hidden');
       return;

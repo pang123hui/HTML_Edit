@@ -1,13 +1,21 @@
 import { isEditableTextElement, isInternalNode } from './domActions.js';
+import { isFileDragEvent } from './fileIO.js';
 import {
   CLASS_PREFIX,
   EDITING_ATTR,
   INTERNAL_ATTR,
   ORIG_CE_ATTR
 } from './serializer.js';
+import {
+  canNativeScrollInDirection,
+  captureNavigationSignature,
+  findSlideElements,
+  isPaginatedDeck
+} from './slideNav.js';
 
 const SELECTED_CLASS = `${CLASS_PREFIX}selected`;
 const EDIT_MODE_CLASS = `${CLASS_PREFIX}edit-mode`;
+const WHEEL_COOLDOWN_MS = 320;
 
 const INJECTED_STYLE = `
   body.${EDIT_MODE_CLASS} * {
@@ -43,7 +51,9 @@ export function createIframeBridge(iframe, handlers) {
   let pendingHoverTarget = null;
   let styleEl = null;
   let suppressClickOnce = false;
-  let passthroughKeys = false;
+  let passthroughEvents = false;
+  let lastWheelNavAt = 0;
+  let wheelPreState = null;
 
   function injectEditorStyle() {
     styleEl = doc.createElement('style');
@@ -178,7 +188,7 @@ export function createIframeBridge(iframe, handlers) {
   }
 
   function handleClick(event) {
-    if (mode !== 'edit') return;
+    if (passthroughEvents || mode !== 'edit') return;
     if (suppressClickOnce) {
       suppressClickOnce = false;
       event.preventDefault();
@@ -226,8 +236,73 @@ export function createIframeBridge(iframe, handlers) {
     handlers.onLayoutChange?.();
   }
 
+  function handleWheelCapture(event) {
+    if (!handlers.onWheelNavigate || event.ctrlKey || event.metaKey || editingEl) {
+      wheelPreState = null;
+      return;
+    }
+    if (canNativeScrollInDirection(event.target, doc, win, event.deltaX, event.deltaY)) {
+      wheelPreState = { nativeScrollable: true };
+      return;
+    }
+    const slides = findSlideElements(doc);
+    wheelPreState = {
+      nativeScrollable: false,
+      slides,
+      beforeSig: captureNavigationSignature(doc, win, slides)
+    };
+  }
+
+  function handleWheelBubble(event) {
+    const pre = wheelPreState;
+    wheelPreState = null;
+    if (
+      !handlers.onWheelNavigate ||
+      event.defaultPrevented ||
+      event.ctrlKey ||
+      event.metaKey ||
+      editingEl
+    ) {
+      return;
+    }
+    if (pre?.nativeScrollable) return;
+
+    const primaryDelta =
+      Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+    if (Math.abs(primaryDelta) < 4) return;
+
+    const slides = pre?.slides || findSlideElements(doc);
+    if (pre && captureNavigationSignature(doc, win, slides) !== pre.beforeSig) {
+      return;
+    }
+    if (!isPaginatedDeck(doc, win, slides)) return;
+
+    event.preventDefault();
+    const now = Date.now();
+    if (now - lastWheelNavAt < WHEEL_COOLDOWN_MS) return;
+    lastWheelNavAt = now;
+    handlers.onWheelNavigate(primaryDelta > 0 ? 'next' : 'prev');
+  }
+
+  function handleDragEnterOrOver(event) {
+    if (!isFileDragEvent(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'copy';
+    }
+    handlers.onExternalFileDragEnter?.();
+  }
+
+  function handleDrop(event) {
+    if (!isFileDragEvent(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const file = event.dataTransfer?.files?.[0] || null;
+    handlers.onExternalFileDrop?.(file);
+  }
+
   function handleKeyDown(event) {
-    if (passthroughKeys) return;
+    if (passthroughEvents) return;
     const mod = event.ctrlKey || event.metaKey;
     if (editingEl) {
       if (event.key === 'Escape') {
@@ -297,8 +372,13 @@ export function createIframeBridge(iframe, handlers) {
     doc.removeEventListener('dblclick', handleDblClick, true);
     doc.removeEventListener('input', handleInput, true);
     doc.removeEventListener('scroll', handleScrollOrResize, true);
+    doc.removeEventListener('wheel', handleWheelCapture, true);
+    doc.removeEventListener('dragenter', handleDragEnterOrOver, true);
+    doc.removeEventListener('dragover', handleDragEnterOrOver, true);
+    doc.removeEventListener('drop', handleDrop, true);
     doc.removeEventListener('keydown', handleKeyDown, true);
     win.removeEventListener('scroll', handleScrollOrResize);
+    win.removeEventListener('wheel', handleWheelBubble);
     win.removeEventListener('resize', handleScrollOrResize);
     styleEl?.remove();
     doc.body?.classList.remove(EDIT_MODE_CLASS);
@@ -313,9 +393,23 @@ export function createIframeBridge(iframe, handlers) {
   doc.addEventListener('dblclick', handleDblClick, true);
   doc.addEventListener('input', handleInput, true);
   doc.addEventListener('scroll', handleScrollOrResize, true);
+  doc.addEventListener('wheel', handleWheelCapture, { capture: true, passive: true });
+  doc.addEventListener('dragenter', handleDragEnterOrOver, true);
+  doc.addEventListener('dragover', handleDragEnterOrOver, true);
+  doc.addEventListener('drop', handleDrop, true);
   doc.addEventListener('keydown', handleKeyDown, true);
   win.addEventListener('scroll', handleScrollOrResize);
+  win.addEventListener('wheel', handleWheelBubble, { passive: false });
   win.addEventListener('resize', handleScrollOrResize);
+
+  const runWithEventPassthrough = (fn) => {
+    passthroughEvents = true;
+    try {
+      fn();
+    } finally {
+      passthroughEvents = false;
+    }
+  };
 
   return {
     getDocument: () => doc,
@@ -330,14 +424,8 @@ export function createIframeBridge(iframe, handlers) {
         suppressClickOnce = false;
       }, 80);
     },
-    runWithKeyboardPassthrough: (fn) => {
-      passthroughKeys = true;
-      try {
-        fn();
-      } finally {
-        passthroughKeys = false;
-      }
-    },
+    runWithEventPassthrough,
+    runWithKeyboardPassthrough: runWithEventPassthrough,
     setMode,
     destroy
   };

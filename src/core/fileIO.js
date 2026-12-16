@@ -70,6 +70,17 @@ export async function openHtmlFile() {
 }
 
 /**
+ * 检测拖拽事件是否携带外部文件（避免页面内普通文本拖拽误触发）。
+ * @param {DragEvent|null} event
+ * @returns {boolean}
+ */
+export function isFileDragEvent(event) {
+  const types = event?.dataTransfer?.types;
+  if (!types) return false;
+  return Array.from(types).includes('Files');
+}
+
+/**
  * 读取拖拽传入的 File 对象内容。
  * @param {File} file
  * @returns {Promise<{ name: string, content: string }>}

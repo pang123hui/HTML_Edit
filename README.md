@@ -30,12 +30,14 @@ npm run dev
 npm run build
 ```
 
-This generates a standalone `dist/index.html` that can be opened or hosted anywhere as a single file.
+This generates a standalone `dist/index.html` and automatically runs the full unit + real-browser E2E regression suite (`npm run test:all`). Use `npm run build:bundle` if you only want the Vite bundle step.
 
 ### Run Tests
 
 ```bash
-npm test
+npm test        # Unit & bundle integrity tests (Vitest)
+npm run test:e2e # Real-browser E2E regression on dist/index.html (Edge/Chrome via playwright-core)
+npm run test:all # Run both unit tests and E2E suite
 ```
 
 ## Keyboard Shortcuts

@@ -32,9 +32,13 @@ export const DEMO_HTML = `<!DOCTYPE html>
   <title>HTML_Edit 示例演示文稿</title>
   <style>
     * { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      scroll-snap-type: y proximity;
+    }
     body {
       margin: 0;
-      padding: 36px 24px 64px;
+      padding: 28px 24px 48px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       background: #F3F5F9;
       color: #14181F;
@@ -48,14 +52,30 @@ export const DEMO_HTML = `<!DOCTYPE html>
       gap: 28px;
     }
     .slide {
+      position: relative;
+      min-height: calc(100vh - 64px);
+      scroll-snap-align: start;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
       background: #FFFFFF;
       border: 1px solid #E2E8F0;
       border-radius: 16px;
-      padding: 44px 48px;
+      padding: 44px 48px 56px;
       box-shadow: 0 8px 28px rgba(15, 23, 42, 0.05);
+    }
+    .slide-footer {
+      position: absolute;
+      right: 28px;
+      bottom: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #94A3B8;
+      letter-spacing: 0.06em;
     }
     .badge {
       display: inline-block;
+      align-self: flex-start;
       padding: 4px 12px;
       border-radius: 999px;
       background: #EBF1FF;
@@ -74,6 +94,12 @@ export const DEMO_HTML = `<!DOCTYPE html>
       margin: 0 0 10px;
       font-size: 24px;
       line-height: 1.3;
+    }
+    h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+      line-height: 1.35;
+      color: #0F172A;
     }
     p {
       margin: 0 0 16px;
@@ -123,6 +149,23 @@ export const DEMO_HTML = `<!DOCTYPE html>
     .bullet-list li {
       margin-bottom: 8px;
     }
+    .feature-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 18px;
+    }
+    .feature-card {
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .feature-card p {
+      font-size: 14px;
+      margin: 0;
+      line-height: 1.55;
+    }
   </style>
 </head>
 <body>
@@ -130,7 +173,7 @@ export const DEMO_HTML = `<!DOCTYPE html>
     <section class="slide">
       <span class="badge">HTML_Edit 示例页 · 双击任意文字直接改字</span>
       <h1>告别重复让 AI 返工，直接微调你的单文件 HTML</h1>
-      <p>选中卡片可上移、下移、复制或删除；右侧面板支持实时微调字号、颜色与内外边距，导出时自动剥离全部编辑器痕迹。</p>
+      <p>点击顶部“上一页 / 下一页”或直接滚动鼠标滚轮即可切换页面；选中元素后可拖拽偏移、微调排版，导出时自动剥离全部编辑器痕迹。</p>
       <div class="kpi-grid">
         <div class="kpi-card">
           <div class="kpi-value">0 后端</div>
@@ -145,23 +188,47 @@ export const DEMO_HTML = `<!DOCTYPE html>
           <p class="kpi-label">支持 Ctrl+Z / Ctrl+Y 快照撤回</p>
         </div>
       </div>
+      <div class="slide-footer">01 / 03</div>
     </section>
 
     <section class="slide">
       <div class="split">
         <div>
+          <span class="badge">第 2 页 · 图文与容器层级微调</span>
           <h2>季度交付效率趋势（试试替换右侧图片）</h2>
           <p>点击右侧图表图片，即可在属性面板中替换为新的网络 URL 或上传本地图片并自动转为 Base64 内嵌。</p>
           <ul class="bullet-list">
             <li>支持拖拽本地 .html 文件到画布直接打开</li>
-            <li>支持点击快捷栏“选中父级”精准定位容器</li>
-            <li>支持切换“预览模式”测试幻灯片交互脚本</li>
+            <li>支持点击快捷栏“父级”或底部面包屑精准定位容器</li>
+            <li>支持切换“预览”模式测试幻灯片自带交互脚本</li>
           </ul>
         </div>
         <div>
           <img class="hero-img" src="data:image/svg+xml;utf8,${INLINE_CHART_SVG}" alt="季度趋势示意图表" />
         </div>
       </div>
+      <div class="slide-footer">02 / 03</div>
+    </section>
+
+    <section class="slide">
+      <span class="badge">第 3 页 · 排版微调与零污染导出清单</span>
+      <h2>从微调卡片顺序到导出纯净单文件</h2>
+      <p>选中下方任意一张卡片，体验悬浮栏的“上移 / 下移 / 复制 / 删除”与右侧属性面板的实时间距调节。</p>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h3>像素级拖拽偏移</h3>
+          <p>按住选中元素拖动即可微调位置，按住 Shift 锁定水平或垂直轴，方向键支持 1px / 10px 精调。</p>
+        </div>
+        <div class="feature-card">
+          <h3>多视口实时验证</h3>
+          <p>顶部可一键切换 自适应 / 1280 / 768 / 390 画布宽度，快速检查桌面端与移动端排版效果。</p>
+        </div>
+        <div class="feature-card">
+          <h3>零污染源码导出</h3>
+          <p>导出前自动剥离编辑器高亮类、临时属性与注入样式，保留干净可独立分享的单文件 HTML。</p>
+        </div>
+      </div>
+      <div class="slide-footer">03 / 03</div>
     </section>
   </main>
 </body>

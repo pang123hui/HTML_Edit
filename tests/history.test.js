@@ -71,4 +71,26 @@ describe('HistoryStack', () => {
     expect(stack.undo().bodyHtml).toBe('v1');
     expect(stack.undo()).toBeNull();
   });
+
+  it('clears all snapshots and resets state on clear()', () => {
+    const onChange = vi.fn();
+    const stack = new HistoryStack({ onChange });
+    stack.reset(snap('v0'));
+    stack.push(snap('v1'));
+
+    onChange.mockClear();
+    stack.clear();
+
+    expect(stack.size()).toBe(0);
+    expect(stack.index()).toBe(-1);
+    expect(stack.canUndo()).toBe(false);
+    expect(stack.canRedo()).toBe(false);
+    expect(stack.current()).toBeNull();
+    expect(onChange).toHaveBeenCalledWith({
+      canUndo: false,
+      canRedo: false,
+      size: 0,
+      index: -1
+    });
+  });
 });

@@ -26,6 +26,15 @@ export class HistoryStack {
   }
 
   /**
+   * 清空历史栈并复位索引。
+   */
+  clear() {
+    this._entries = [];
+    this._index = -1;
+    this._emitChange();
+  }
+
+  /**
    * 推入新快照；若与当前栈顶正文和样式完全一致则去重忽略。
    * @param {object} snapshot
    * @returns {boolean} 是否实际推入
