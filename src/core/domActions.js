@@ -178,15 +178,6 @@ export function duplicateElement(el) {
 }
 
 /**
- * 隐藏元素（设置内联 display: none）。
- * @param {Element} el
- */
-export function hideElement(el) {
-  if (!el) return;
-  el.style.display = 'none';
-}
-
-/**
  * 删除元素。
  * @param {Element} el
  */
@@ -320,6 +311,153 @@ export function resetElementOffset(el) {
   if (el.style.position === 'relative') {
     el.style.position = '';
   }
+  if ((el.getAttribute('style') || '').trim() === '') {
+    el.removeAttribute('style');
+  }
+}
+
+function parseCssPx(value) {
+  const parsed = parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/**
+ * 读取元素当前可视化渲染尺寸（整数像素）。
+ * @param {Element|null} el
+ * @param {Window|null} win
+ * @returns {{ width: number, height: number }}
+ */
+export function readElementSize(el, win) {
+  if (!el) return { width: 0, height: 0 };
+  const rect = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+  if (rect && (rect.width > 0 || rect.height > 0)) {
+    return {
+      width: Math.round(rect.width),
+      height: Math.round(rect.height)
+    };
+  }
+  const cs = win?.getComputedStyle?.(el);
+  return {
+    width: Math.round(parseCssPx(cs?.width)),
+    height: Math.round(parseCssPx(cs?.height))
+  };
+}
+
+/**
+ * 根据拖拽手柄方向与增量计算目标外框尺寸与锚点位移。
+ */
+export function computeResizeRect({
+  startWidth,
+  startHeight,
+  startX = 0,
+  startY = 0,
+  dx = 0,
+  dy = 0,
+  direction,
+  lockAspect = false,
+  minSize = 24
+}) {
+  const hasE = direction.includes('e');
+  const hasW = direction.includes('w');
+  const hasS = direction.includes('s');
+  const hasN = direction.includes('n');
+  const changeWidth = hasE || hasW;
+  const changeHeight = hasS || hasN;
+
+  let width = startWidth;
+  if (hasE) width = Math.max(minSize, Math.round(startWidth + dx));
+  else if (hasW) width = Math.max(minSize, Math.round(startWidth - dx));
+
+  let height = startHeight;
+  if (hasS) height = Math.max(minSize, Math.round(startHeight + dy));
+  else if (hasN) height = Math.max(minSize, Math.round(startHeight - dy));
+
+  if (lockAspect && changeWidth && changeHeight && startWidth > 0 && startHeight > 0) {
+    const ratio = startWidth / startHeight;
+    if (Math.abs(width / startWidth - 1) >= Math.abs(height / startHeight - 1)) {
+      height = Math.max(minSize, Math.round(width / ratio));
+      if (height === minSize && Math.round(height * ratio) > width) {
+        width = Math.max(minSize, Math.round(height * ratio));
+      }
+    } else {
+      width = Math.max(minSize, Math.round(height * ratio));
+      if (width === minSize && Math.round(width / ratio) > height) {
+        height = Math.max(minSize, Math.round(width / ratio));
+      }
+    }
+  }
+
+  const offsetX = hasW ? Math.round(startX - (width - startWidth)) : startX;
+  const offsetY = hasN ? Math.round(startY - (height - startHeight)) : startY;
+
+  return {
+    width,
+    height,
+    offsetX,
+    offsetY,
+    changeWidth,
+    changeHeight,
+    changeX: hasW,
+    changeY: hasN
+  };
+}
+
+/**
+ * 应用目标外框宽高（自动兼容 inline/content-box、突破 max-width 并防止 Flex 压缩）。
+ * @param {Element} el
+ * @param {{ width?: number, height?: number }} size
+ * @param {Window|null} win
+ */
+export function applyElementSize(el, { width, height }, win) {
+  if (!el) return;
+  const cs = win?.getComputedStyle?.(el);
+  if (cs?.display === 'inline') {
+    el.style.display = 'inline-block';
+  }
+  const isBorderBox = cs?.boxSizing === 'border-box';
+
+  if (Number.isFinite(width)) {
+    const padBorderX = isBorderBox
+      ? 0
+      : parseCssPx(cs?.paddingLeft) +
+        parseCssPx(cs?.paddingRight) +
+        parseCssPx(cs?.borderLeftWidth) +
+        parseCssPx(cs?.borderRightWidth);
+    el.style.width = `${Math.max(0, Math.round(width - padBorderX))}px`;
+    if (cs?.maxWidth && cs.maxWidth !== 'none') {
+      el.style.maxWidth = 'none';
+    }
+    const parentCs = el.parentElement ? win?.getComputedStyle?.(el.parentElement) : null;
+    if (parentCs?.display?.includes('flex')) {
+      el.style.flexShrink = '0';
+    }
+  }
+
+  if (Number.isFinite(height)) {
+    const padBorderY = isBorderBox
+      ? 0
+      : parseCssPx(cs?.paddingTop) +
+        parseCssPx(cs?.paddingBottom) +
+        parseCssPx(cs?.borderTopWidth) +
+        parseCssPx(cs?.borderBottomWidth);
+    el.style.height = `${Math.max(0, Math.round(height - padBorderY))}px`;
+    if (cs?.maxHeight && cs.maxHeight !== 'none') {
+      el.style.maxHeight = 'none';
+    }
+  }
+}
+
+/**
+ * 清除固定宽高与约束覆盖，恢复元素自适应尺寸。
+ * @param {Element|null} el
+ */
+export function resetElementSize(el) {
+  if (!el) return;
+  el.style.width = '';
+  el.style.height = '';
+  el.style.maxWidth = '';
+  el.style.maxHeight = '';
+  el.style.flexShrink = '';
   if ((el.getAttribute('style') || '').trim() === '') {
     el.removeAttribute('style');
   }

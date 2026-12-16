@@ -2,16 +2,12 @@ import './styles/tokens.css';
 import './styles/editor.css';
 import {
   applyElementOffset,
-  computeDragDelta,
   deleteElement,
   duplicateElement,
-  getElementPath,
   getSelectableParent,
-  hideElement,
   moveElementDown,
   moveElementUp,
-  readElementOffset,
-  resolveElementPath
+  readElementOffset
 } from './core/domActions.js';
 import {
   buildExportFilename,
@@ -22,10 +18,11 @@ import {
   saveToFileHandle,
   supportsFileSystemAccess
 } from './core/fileIO.js';
-import { HistoryStack } from './core/history.js';
+import { applyEditCommand, CommandHistory } from './core/history.js';
 import { createIframeBridge } from './core/iframeBridge.js';
-import { serializeCleanBodyHtml, serializeCleanDocument } from './core/serializer.js';
+import { serializeCleanDocument } from './core/serializer.js';
 import { navigateSlide } from './core/slideNav.js';
+import { startDragSession, startResizeSession } from './core/transformSession.js';
 import { DEMO_HTML } from './samples/demoDeck.js';
 import { createBreadcrumbView } from './ui/breadcrumbView.js';
 import { createInspectorView } from './ui/inspectorView.js';
@@ -71,7 +68,7 @@ const state = {
   isDragging: false
 };
 
-const history = new HistoryStack({
+const history = new CommandHistory({
   maxDepth: 50,
   onChange: ({ canUndo, canRedo }) => {
     btnUndo.disabled = !canUndo;
@@ -84,11 +81,22 @@ const overlayView = createOverlayView({
   onAction: handleElementAction,
   onDragHandleMouseDown: ({ clientX, clientY }) => {
     if (!state.selectedEl) return;
-    startDragSession({
+    launchDrag(state.selectedEl, { startHostX: clientX, startHostY: clientY, immediate: true });
+  },
+  onResizeHandleMouseDown: ({ direction, clientX, clientY }) => {
+    if (!state.selectedEl) return;
+    startResizeSession({
       element: state.selectedEl,
+      bridge: state.bridge,
+      iframe,
+      overlayView,
+      inspectorView,
+      state,
+      direction,
       startHostX: clientX,
       startHostY: clientY,
-      immediate: true
+      onRefreshOverlays: refreshOverlays,
+      onCommitEdit: recordEditCommand
     });
   }
 });
@@ -99,7 +107,7 @@ const breadcrumbView = createBreadcrumbView({
 
 const inspectorView = createInspectorView({
   onLiveStyleChange: () => refreshOverlays(),
-  onCommitStyleChange: () => commitSnapshot(),
+  onCommitEdit: (cmd) => recordEditCommand(cmd),
   onSelectParent: () => selectParentElement(),
   onNotify: showToast
 });
@@ -122,50 +130,32 @@ function updateDocumentHeader() {
   btnSaveFile.disabled = !canSaveDirect;
 }
 
-function captureSnapshot() {
-  if (!state.bridge) return null;
-  const doc = state.bridge.getDocument();
-  const win = state.bridge.getWindow();
-  return {
-    bodyHtml: serializeCleanBodyHtml(doc),
-    bodyStyle: doc.body.getAttribute('style') || '',
-    selectionPath: getElementPath(state.selectedEl, doc.body),
-    scrollTop: win.scrollY || doc.documentElement.scrollTop || 0,
-    scrollLeft: win.scrollX || doc.documentElement.scrollLeft || 0
-  };
-}
-
-function commitSnapshot() {
-  const snapshot = captureSnapshot();
-  if (!snapshot) return;
-  if (history.push(snapshot)) {
-    state.isDirty = true;
+function recordEditCommand(command) {
+  if (!command) return;
+  if (history.push(command)) {
+    state.isDirty = history.isDirty();
     updateDocumentHeader();
   }
 }
 
-function restoreSnapshot(snapshot) {
-  if (!snapshot || !state.bridge) return;
+function applyHistoryStep(direction) {
+  if (!state.bridge) return;
   state.bridge.commitEditing();
+  const cmd = direction === 'undo' ? history.undo() : history.redo();
+  if (!cmd) return;
+
   const doc = state.bridge.getDocument();
   const win = state.bridge.getWindow();
+  const nextSelected = applyEditCommand(cmd, direction);
+  const validEl = nextSelected && doc.body.contains(nextSelected) ? nextSelected : null;
 
-  doc.body.innerHTML = snapshot.bodyHtml;
-  if (snapshot.bodyStyle) {
-    doc.body.setAttribute('style', snapshot.bodyStyle);
-  } else {
-    doc.body.removeAttribute('style');
-  }
-
-  win.scrollTo(snapshot.scrollLeft, snapshot.scrollTop);
-  const restoredEl = resolveElementPath(snapshot.selectionPath, doc.body);
   state.hoveredEl = null;
-  state.selectedEl = restoredEl;
-  state.bridge.selectElement(restoredEl);
-  inspectorView.update(restoredEl, win, doc);
-  breadcrumbView.update(restoredEl, doc);
+  state.selectedEl = validEl;
+  state.bridge.selectElement(validEl);
+  inspectorView.update(validEl, win, doc);
+  breadcrumbView.update(validEl, doc);
   refreshOverlays();
-  state.isDirty = history.index() > 0;
+  state.isDirty = history.isDirty();
   updateDocumentHeader();
 }
 
@@ -191,111 +181,41 @@ function nudgeSelectedElement({ dx, dy }) {
   if (!state.bridge || !state.selectedEl || state.currentMode !== 'edit') return;
   if (state.bridge.isEditing()) return;
   const win = state.bridge.getWindow();
+  const beforeValue = state.selectedEl.getAttribute('style');
   const current = readElementOffset(state.selectedEl, win);
   applyElementOffset(
     state.selectedEl,
     { x: current.x + dx, y: current.y + dy },
     win
   );
+  const afterValue = state.selectedEl.getAttribute('style');
   inspectorView.syncOffsetFields();
   refreshOverlays();
-  commitSnapshot();
+  if (afterValue !== beforeValue) {
+    recordEditCommand({
+      type: 'attr',
+      element: state.selectedEl,
+      attrName: 'style',
+      beforeValue,
+      afterValue
+    });
+  }
 }
 
-function startDragSession({ element, startHostX, startHostY, immediate = false }) {
-  if (!state.bridge || !element || state.currentMode !== 'edit') return;
-  const doc = state.bridge.getDocument();
-  const win = state.bridge.getWindow();
-  const startOffset = readElementOffset(element, win);
-  const origStyle = element.getAttribute('style');
-
-  let active = immediate;
-  let moved = false;
-  let lastDelta = { dx: 0, dy: 0 };
-
-  const activate = () => {
-    active = true;
-    state.isDragging = true;
-    iframe.style.pointerEvents = 'none';
-    document.body.classList.add('is-dragging');
-    overlayView.setDragFeedback(`X: ${startOffset.x}px, Y: ${startOffset.y}px`);
-    refreshOverlays();
-  };
-
-  if (immediate) activate();
-
-  const applyDragPoint = (hostX, hostY, shiftKey) => {
-    const delta = computeDragDelta({
-      startX: startHostX,
-      startY: startHostY,
-      currentX: hostX,
-      currentY: hostY,
-      shiftKey
-    });
-    if (!active && Math.hypot(hostX - startHostX, hostY - startHostY) < 4) return;
-    if (!active) activate();
-    moved = moved || delta.dx !== 0 || delta.dy !== 0;
-    lastDelta = delta;
-    const nextX = startOffset.x + delta.dx;
-    const nextY = startOffset.y + delta.dy;
-    applyElementOffset(element, { x: nextX, y: nextY }, win);
-    overlayView.setDragFeedback(`X: ${nextX}px, Y: ${nextY}px`);
-    inspectorView.syncOffsetFields();
-    refreshOverlays();
-  };
-
-  const onHostMove = (e) => applyDragPoint(e.clientX, e.clientY, e.shiftKey);
-  const onIframeMove = (e) => {
-    const rect = iframe.getBoundingClientRect();
-    applyDragPoint(rect.left + e.clientX, rect.top + e.clientY, e.shiftKey);
-  };
-
-  const cleanup = () => {
-    window.removeEventListener('mousemove', onHostMove, true);
-    window.removeEventListener('mouseup', onFinish, true);
-    window.removeEventListener('keydown', onKeyDown, true);
-    window.removeEventListener('blur', onFinish);
-    doc.removeEventListener('mousemove', onIframeMove, true);
-    doc.removeEventListener('mouseup', onFinish, true);
-    iframe.style.pointerEvents = '';
-    document.body.classList.remove('is-dragging');
-    state.isDragging = false;
-    overlayView.setDragFeedback(null);
-  };
-
-  const onCancel = () => {
-    cleanup();
-    if (origStyle === null) element.removeAttribute('style');
-    else element.setAttribute('style', origStyle);
-    inspectorView.syncOffsetFields();
-    refreshOverlays();
-  };
-
-  const onKeyDown = (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      onCancel();
-    }
-  };
-
-  const onFinish = () => {
-    cleanup();
-    if (active) {
-      state.bridge?.suppressNextClick();
-    }
-    refreshOverlays();
-    inspectorView.syncOffsetFields();
-    if (moved && (lastDelta.dx !== 0 || lastDelta.dy !== 0)) {
-      commitSnapshot();
-    }
-  };
-
-  window.addEventListener('mousemove', onHostMove, true);
-  window.addEventListener('mouseup', onFinish, true);
-  window.addEventListener('keydown', onKeyDown, true);
-  window.addEventListener('blur', onFinish);
-  doc.addEventListener('mousemove', onIframeMove, true);
-  doc.addEventListener('mouseup', onFinish, true);
+function launchDrag(element, { startHostX, startHostY, immediate = false }) {
+  startDragSession({
+    element,
+    bridge: state.bridge,
+    iframe,
+    overlayView,
+    inspectorView,
+    state,
+    startHostX,
+    startHostY,
+    immediate,
+    onRefreshOverlays: refreshOverlays,
+    onCommitEdit: recordEditCommand
+  });
 }
 
 function handlePageNavigate(direction, { source = 'button' } = {}) {
@@ -386,16 +306,36 @@ function handleElementAction(action) {
     return;
   }
   if (action === 'up') {
+    const parent = target.parentNode;
+    const beforeNextSibling = target.nextSibling;
     if (moveElementUp(target)) {
       refreshOverlays();
-      commitSnapshot();
+      if (parent) {
+        recordEditCommand({
+          type: 'move',
+          element: target,
+          parent,
+          beforeNextSibling,
+          afterNextSibling: target.nextSibling
+        });
+      }
     }
     return;
   }
   if (action === 'down') {
+    const parent = target.parentNode;
+    const beforeNextSibling = target.nextSibling;
     if (moveElementDown(target)) {
       refreshOverlays();
-      commitSnapshot();
+      if (parent) {
+        recordEditCommand({
+          type: 'move',
+          element: target,
+          parent,
+          beforeNextSibling,
+          afterNextSibling: target.nextSibling
+        });
+      }
     }
     return;
   }
@@ -403,38 +343,43 @@ function handleElementAction(action) {
     const clone = duplicateElement(target);
     if (clone) {
       selectElement(clone);
-      commitSnapshot();
+      recordEditCommand({
+        type: 'insert',
+        element: clone,
+        parent: clone.parentNode,
+        nextSibling: clone.nextSibling,
+        selectOnUndo: target,
+        selectOnRedo: clone
+      });
       showToast('已复制元素。', 'success');
     }
     return;
   }
-  if (action === 'hide') {
-    hideElement(target);
-    selectElement(null);
-    commitSnapshot();
-    showToast('已隐藏该元素（可通过撤销恢复）。');
-    return;
-  }
   if (action === 'delete') {
+    const parent = target.parentNode;
+    const nextSibling = target.nextSibling;
     deleteElement(target);
     selectElement(null);
-    commitSnapshot();
+    if (parent) {
+      recordEditCommand({
+        type: 'remove',
+        element: target,
+        parent,
+        nextSibling,
+        selectOnUndo: target,
+        selectOnRedo: null
+      });
+    }
     showToast('已删除元素。');
   }
 }
 
 function handleUndo() {
-  const snapshot = history.undo();
-  if (snapshot) {
-    restoreSnapshot(snapshot);
-  }
+  applyHistoryStep('undo');
 }
 
 function handleRedo() {
-  const snapshot = history.redo();
-  if (snapshot) {
-    restoreSnapshot(snapshot);
-  }
+  applyHistoryStep('redo');
 }
 
 async function handleSaveDirect() {
@@ -443,7 +388,8 @@ async function handleSaveDirect() {
     state.bridge.commitEditing();
     const html = serializeCleanDocument(state.bridge.getDocument());
     await saveToFileHandle(state.fileHandle, html);
-    state.isDirty = false;
+    history.markSaved();
+    state.isDirty = history.isDirty();
     updateDocumentHeader();
     showToast(`已覆盖保存到 ${state.fileName}`, 'success');
   } catch (error) {
@@ -514,16 +460,15 @@ function loadHtmlSource(html, { name, handle }) {
           breadcrumbView.update(target, doc);
           refreshOverlays();
         },
-        onContentCommit: () => {
-          commitSnapshot();
+        onContentCommit: ({ element, beforeHtml, afterHtml }) => {
+          recordEditCommand({ type: 'html', element, beforeHtml, afterHtml });
           refreshOverlays();
         },
         onEditingStateChange: () => refreshOverlays(),
         onLayoutChange: () => refreshOverlays(),
         onDragCandidate: ({ element, clientX, clientY }) => {
           const rect = iframe.getBoundingClientRect();
-          startDragSession({
-            element,
+          launchDrag(element, {
             startHostX: rect.left + clientX,
             startHostY: rect.top + clientY,
             immediate: false
@@ -552,8 +497,7 @@ function loadHtmlSource(html, { name, handle }) {
       state.isDirty = false;
       setMode('edit');
 
-      const initial = captureSnapshot();
-      history.reset(initial);
+      history.clear();
       breadcrumbView.update(null, state.bridge.getDocument());
       updateDocumentHeader();
       showToast(`已加载 ${state.fileName}`, 'success');
@@ -577,6 +521,8 @@ async function handleOpenFileClick() {
   }
 }
 
+const FREE_TEXT_INPUT_TYPES = new Set(['text', 'search', 'url', 'email', 'password']);
+
 function isHostInputFocused() {
   const active = document.activeElement;
   return Boolean(
@@ -585,6 +531,14 @@ function isHostInputFocused() {
         active.tagName === 'TEXTAREA' ||
         active.tagName === 'SELECT')
   );
+}
+
+function isFreeTextInputFocused() {
+  const active = document.activeElement;
+  if (!active || active.readOnly) return false;
+  if (active.tagName === 'TEXTAREA') return true;
+  if (active.tagName !== 'INPUT') return false;
+  return FREE_TEXT_INPUT_TYPES.has((active.type || 'text').toLowerCase());
 }
 
 // 绑定顶部按钮与空状态按钮
@@ -665,20 +619,28 @@ document.addEventListener('keydown', (event) => {
     clearDropOverlay();
     return;
   }
-  if (isHostInputFocused() || !state.isLoaded) return;
+  if (!state.isLoaded) return;
   const mod = event.ctrlKey || event.metaKey;
-  if (mod && event.key.toLowerCase() === 'z') {
-    event.preventDefault();
-    if (event.shiftKey) handleRedo();
-    else handleUndo();
-  } else if (mod && event.key.toLowerCase() === 'y') {
-    event.preventDefault();
-    handleRedo();
-  } else if (mod && event.key.toLowerCase() === 's') {
-    event.preventDefault();
-    if (state.fileHandle && supportsFileSystemAccess()) handleSaveDirect();
-    else handleExportHtml();
-  } else if ((event.key === 'Delete' || event.key === 'Backspace') && state.selectedEl) {
+  if (mod && !isFreeTextInputFocused()) {
+    const key = event.key.toLowerCase();
+    if (key === 'z' || key === 'y') {
+      event.preventDefault();
+      if (isHostInputFocused()) {
+        document.activeElement?.blur?.();
+      }
+      if (key === 'y' || event.shiftKey) handleRedo();
+      else handleUndo();
+      return;
+    }
+    if (key === 's') {
+      event.preventDefault();
+      if (state.fileHandle && supportsFileSystemAccess()) handleSaveDirect();
+      else handleExportHtml();
+      return;
+    }
+  }
+  if (isHostInputFocused()) return;
+  if ((event.key === 'Delete' || event.key === 'Backspace') && state.selectedEl) {
     if (state.currentMode === 'edit' && !state.bridge?.isEditing()) {
       event.preventDefault();
       handleElementAction('delete');

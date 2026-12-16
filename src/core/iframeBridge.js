@@ -94,10 +94,15 @@ export function createIframeBridge(iframe, handlers) {
     activeEl.removeEventListener('blur', handleEditBlur);
     activeEl.removeEventListener('paste', handleEditPaste);
 
-    const changed = activeEl.innerHTML !== beforeEditHtml;
+    const prevHtml = beforeEditHtml;
+    const changed = activeEl.innerHTML !== prevHtml;
     beforeEditHtml = '';
     if (commit && changed) {
-      handlers.onContentCommit?.(activeEl);
+      handlers.onContentCommit?.({
+        element: activeEl,
+        beforeHtml: prevHtml,
+        afterHtml: activeEl.innerHTML
+      });
     }
     handlers.onEditingStateChange?.(null);
   }

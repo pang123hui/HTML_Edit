@@ -22,8 +22,14 @@ function applyRect(el, rect) {
  * @param {HTMLIFrameElement} options.iframe
  * @param {(action: string) => void} options.onAction
  * @param {((coords: { clientX: number, clientY: number }) => void)} [options.onDragHandleMouseDown]
+ * @param {((info: { direction: string, clientX: number, clientY: number }) => void)} [options.onResizeHandleMouseDown]
  */
-export function createOverlayView({ iframe, onAction, onDragHandleMouseDown }) {
+export function createOverlayView({
+  iframe,
+  onAction,
+  onDragHandleMouseDown,
+  onResizeHandleMouseDown
+}) {
   const layer = document.getElementById('overlay-layer');
   const hoverBox = document.getElementById('hover-box');
   const hoverTag = document.getElementById('hover-tag');
@@ -42,6 +48,19 @@ export function createOverlayView({ iframe, onAction, onDragHandleMouseDown }) {
     event.preventDefault();
     event.stopPropagation();
     onDragHandleMouseDown?.({ clientX: event.clientX, clientY: event.clientY });
+  });
+
+  selectedBox.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return;
+    const handle = event.target.closest('.resize-handle[data-resize]');
+    if (!handle) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onResizeHandleMouseDown?.({
+      direction: handle.dataset.resize,
+      clientX: event.clientX,
+      clientY: event.clientY
+    });
   });
 
   toolbar.addEventListener('click', (event) => {
@@ -119,6 +138,7 @@ export function createOverlayView({ iframe, onAction, onDragHandleMouseDown }) {
 
     applyRect(selectedBox, rect);
     selectedTag.textContent = formatElementLabel(el);
+    selectedBox.classList.toggle('is-editing', isEditing);
     selectedBox.classList.remove('box-hidden');
 
     if (isEditing || isDragging) {

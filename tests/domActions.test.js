@@ -1,19 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyElementOffset,
+  applyElementSize,
   canMoveDown,
   canMoveUp,
   computeDragDelta,
+  computeResizeRect,
   deleteElement,
   duplicateElement,
   formatElementLabel,
   getElementPath,
-  hideElement,
   isEditableTextElement,
   moveElementDown,
   moveElementUp,
   readElementOffset,
+  readElementSize,
   resetElementOffset,
+  resetElementSize,
   resolveElementPath,
   rgbToHex
 } from '../src/core/domActions.js';
@@ -63,19 +66,16 @@ describe('domActions', () => {
     expect(doc.body.children.length).toBe(2);
   });
 
-  it('hides and deletes elements', () => {
+  it('deletes target element without affecting siblings', () => {
     const doc = new DOMParser().parseFromString(
       '<body><div id="one">1</div><div id="two">2</div></body>',
       'text/html'
     );
-    const one = doc.getElementById('one');
     const two = doc.getElementById('two');
-
-    hideElement(one);
-    expect(one.style.display).toBe('none');
 
     deleteElement(two);
     expect(doc.getElementById('two')).toBeNull();
+    expect(doc.getElementById('one')).not.toBeNull();
   });
 
   it('round-trips element paths while ignoring internal nodes', () => {
@@ -159,5 +159,105 @@ describe('domActions', () => {
     expect(absEl.style.position).toBe('absolute');
     expect(absEl.style.left).toBe('');
     expect(absEl.style.top).toBe('');
+  });
+
+  it('computes 8-direction resize rects with Shift aspect lock and minSize clamp', () => {
+    expect(
+      computeResizeRect({
+        startWidth: 300,
+        startHeight: 150,
+        startX: 10,
+        startY: 20,
+        dx: 120,
+        dy: 40,
+        direction: 'e'
+      })
+    ).toEqual({
+      width: 420,
+      height: 150,
+      offsetX: 10,
+      offsetY: 20,
+      changeWidth: true,
+      changeHeight: false,
+      changeX: false,
+      changeY: false
+    });
+
+    expect(
+      computeResizeRect({
+        startWidth: 300,
+        startHeight: 150,
+        startX: 10,
+        startY: 20,
+        dx: -80,
+        dy: -30,
+        direction: 'nw',
+        lockAspect: true
+      })
+    ).toEqual({
+      width: 380,
+      height: 190,
+      offsetX: -70,
+      offsetY: -20,
+      changeWidth: true,
+      changeHeight: true,
+      changeX: true,
+      changeY: true
+    });
+
+    const clamped = computeResizeRect({
+      startWidth: 40,
+      startHeight: 40,
+      dx: -100,
+      dy: 0,
+      direction: 'e',
+      minSize: 24
+    });
+    expect(clamped.width).toBe(24);
+  });
+
+  it('applies element size across max-width, content-box, inline, and flex constraints and resets cleanly', () => {
+    const doc = new DOMParser().parseFromString(
+      '<body><div id="flex"><span id="inline-txt">Hi</span><h1 id="title">Heading</h1></div></body>',
+      'text/html'
+    );
+    const flex = doc.getElementById('flex');
+    const span = doc.getElementById('inline-txt');
+    const title = doc.getElementById('title');
+
+    const mockWin = {
+      getComputedStyle: (el) => {
+        if (el === flex) return { display: 'flex' };
+        if (el === span) {
+          return {
+            display: 'inline',
+            boxSizing: 'content-box',
+            paddingLeft: '10px',
+            paddingRight: '10px',
+            borderLeftWidth: '2px',
+            borderRightWidth: '2px',
+            maxWidth: '300px'
+          };
+        }
+        return { display: 'block', boxSizing: 'border-box', maxWidth: '340px' };
+      }
+    };
+
+    applyElementSize(span, { width: 200 }, mockWin);
+    expect(span.style.display).toBe('inline-block');
+    expect(span.style.width).toBe('176px');
+    expect(span.style.maxWidth).toBe('none');
+    expect(span.style.flexShrink).toBe('0');
+
+    applyElementSize(title, { width: 680 }, mockWin);
+    expect(title.style.width).toBe('680px');
+    expect(title.style.maxWidth).toBe('none');
+    expect(title.style.height).toBe('');
+
+    title.getBoundingClientRect = () => ({ width: 680, height: 120 });
+    expect(readElementSize(title, mockWin)).toEqual({ width: 680, height: 120 });
+
+    resetElementSize(title);
+    expect(title.hasAttribute('style')).toBe(false);
   });
 });

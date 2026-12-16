@@ -187,6 +187,14 @@
               <div id="selected-box" class="selected-box box-hidden">
                 <span id="selected-tag" class="tag-pill"></span>
                 <span id="drag-coord-badge" class="drag-coord-badge hidden"></span>
+                <span class="resize-handle resize-handle-nw" data-resize="nw" title="拖动调整左上角尺寸（按住 Shift 等比）"></span>
+                <span class="resize-handle resize-handle-n" data-resize="n" title="拖动拉高或压矮元素"></span>
+                <span class="resize-handle resize-handle-ne" data-resize="ne" title="拖动调整右上角尺寸（按住 Shift 等比）"></span>
+                <span class="resize-handle resize-handle-e" data-resize="e" title="拖动拉宽或拉窄元素"></span>
+                <span class="resize-handle resize-handle-se" data-resize="se" title="拖动调整右下角尺寸（按住 Shift 等比）"></span>
+                <span class="resize-handle resize-handle-s" data-resize="s" title="拖动拉高或压矮元素"></span>
+                <span class="resize-handle resize-handle-sw" data-resize="sw" title="拖动调整左下角尺寸（按住 Shift 等比）"></span>
+                <span class="resize-handle resize-handle-w" data-resize="w" title="拖动拉宽或拉窄元素"></span>
               </div>
               <div id="floating-toolbar" class="floating-toolbar box-hidden" role="toolbar" aria-label="元素快捷操作">
                 <button type="button" data-action="drag" class="drag-handle" title="按住拖动微调位置（按住 Shift 锁定水平/垂直，方向键可 1px 微调）">
@@ -229,14 +237,6 @@
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
                   </svg>
                   <span>复制</span>
-                </button>
-                <button type="button" data-action="hide" title="隐藏该元素 (display: none)">
-                  <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                    <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                    <line x1="1" y1="1" x2="23" y2="23" />
-                  </svg>
-                  <span>隐藏</span>
                 </button>
                 <button type="button" data-action="delete" class="danger" title="删除该元素 (Delete)">
                   <svg class="icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -407,6 +407,23 @@
               <div class="side-input-wrap"><input id="prop-mar-right" class="input input-mono" type="number" title="右外边距" /><span class="side-tag">右</span></div>
               <div class="side-input-wrap"><input id="prop-mar-bottom" class="input input-mono" type="number" title="下外边距" /><span class="side-tag">下</span></div>
               <div class="side-input-wrap"><input id="prop-mar-left" class="input input-mono" type="number" title="左外边距" /><span class="side-tag">左</span></div>
+            </div>
+          </div>
+
+          <div class="prop-section">
+            <div class="section-heading">
+              <span>尺寸 (px)</span>
+              <button id="btn-reset-size" class="btn btn-ghost btn-sm" type="button" title="清除固定宽高，恢复自适应尺寸">自适应</button>
+            </div>
+            <div class="field-grid-2">
+              <div class="field">
+                <label for="prop-width">宽度 (W)</label>
+                <input id="prop-width" class="input input-mono" type="number" min="1" step="1" />
+              </div>
+              <div class="field">
+                <label for="prop-height">高度 (H)</label>
+                <input id="prop-height" class="input input-mono" type="number" min="1" step="1" />
+              </div>
             </div>
           </div>
 

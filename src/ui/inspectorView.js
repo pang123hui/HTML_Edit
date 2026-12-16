@@ -1,9 +1,12 @@
 import {
   applyElementOffset,
+  applyElementSize,
   formatElementLabel,
   getSelectableParent,
   readElementOffset,
+  readElementSize,
   resetElementOffset,
+  resetElementSize,
   rgbToHex
 } from '../core/domActions.js';
 import { readImageAsDataUrl } from '../core/fileIO.js';
@@ -27,19 +30,23 @@ function normalizeHex(raw) {
  * 初始化右侧轻量属性微调面板。
  * @param {object} options
  * @param {() => void} options.onLiveStyleChange
- * @param {() => void} options.onCommitStyleChange
+ * @param {(command: object) => void} [options.onCommitEdit]
+ * @param {() => void} [options.onCommitStyleChange]
  * @param {() => void} options.onSelectParent
  * @param {(msg: string, type?: string) => void} options.onNotify
  */
 export function createInspectorView({
   onLiveStyleChange,
+  onCommitEdit,
   onCommitStyleChange,
   onSelectParent,
   onNotify
 }) {
+  const commitEdit = onCommitEdit || onCommitStyleChange;
   let currentEl = null;
   let currentDoc = null;
   let currentWin = null;
+  let pendingStyleBaseline = null;
 
   const chip = document.getElementById('inspector-selected-label');
   const emptyState = document.getElementById('inspector-empty');
@@ -77,6 +84,10 @@ export function createInspectorView({
     left: document.getElementById('prop-mar-left')
   };
 
+  const widthInput = document.getElementById('prop-width');
+  const heightInput = document.getElementById('prop-height');
+  const btnResetSize = document.getElementById('btn-reset-size');
+
   const offsetXInput = document.getElementById('prop-offset-x');
   const offsetYInput = document.getElementById('prop-offset-y');
   const btnResetOffset = document.getElementById('btn-reset-offset');
@@ -90,17 +101,61 @@ export function createInspectorView({
   const btnUploadImg = document.getElementById('btn-upload-img');
   const imgFileInput = document.getElementById('prop-img-file');
 
+  function captureStyleBaseline() {
+    if (!currentEl) return;
+    if (!pendingStyleBaseline || pendingStyleBaseline.element !== currentEl) {
+      pendingStyleBaseline = {
+        element: currentEl,
+        style: currentEl.getAttribute('style')
+      };
+    }
+  }
+
+  function commitStyleBaseline() {
+    if (!pendingStyleBaseline) return;
+    const { element, style: beforeValue } = pendingStyleBaseline;
+    pendingStyleBaseline = null;
+    const afterValue = element.getAttribute('style');
+    if (afterValue !== beforeValue) {
+      commitEdit?.({
+        type: 'attr',
+        element,
+        attrName: 'style',
+        beforeValue,
+        afterValue
+      });
+    }
+  }
+
   function applyLive(fn) {
     if (!currentEl) return;
+    captureStyleBaseline();
     fn(currentEl);
     onLiveStyleChange();
   }
 
   function applyAndCommit(fn) {
     if (!currentEl) return;
+    captureStyleBaseline();
     fn(currentEl);
     onLiveStyleChange();
-    onCommitStyleChange();
+    commitStyleBaseline();
+  }
+
+  function commitAttrChange(attrName, nextValue) {
+    if (!currentEl) return;
+    const beforeValue = currentEl.getAttribute(attrName);
+    currentEl.setAttribute(attrName, nextValue);
+    const afterValue = currentEl.getAttribute(attrName);
+    if (afterValue !== beforeValue) {
+      commitEdit?.({
+        type: 'attr',
+        element: currentEl,
+        attrName,
+        beforeValue,
+        afterValue
+      });
+    }
   }
 
   function syncFontSizeField(cs) {
@@ -166,6 +221,7 @@ export function createInspectorView({
   }
 
   function update(el, win, doc) {
+    commitStyleBaseline();
     currentEl = el && el.isConnected ? el : null;
     currentWin = win || null;
     currentDoc = doc || null;
@@ -207,8 +263,16 @@ export function createInspectorView({
 
     syncSpacingGroup(cs, 'padding', padRange, padRangeVal, padInputs);
     syncSpacingGroup(cs, 'margin', marRange, marRangeVal, marInputs);
+    syncSizeFields();
     syncOffsetFields();
     syncImageSection();
+  }
+
+  function syncSizeFields() {
+    if (!currentEl || !currentWin) return;
+    const size = readElementSize(currentEl, currentWin);
+    widthInput.value = String(size.width);
+    heightInput.value = String(size.height);
   }
 
   function syncOffsetFields() {
@@ -222,11 +286,41 @@ export function createInspectorView({
   btnParent.addEventListener('click', () => onSelectParent());
   btnResetStyle.addEventListener('click', () => {
     if (!currentEl) return;
+    captureStyleBaseline();
     currentEl.removeAttribute('style');
+    commitStyleBaseline();
     update(currentEl, currentWin, currentDoc);
     onLiveStyleChange();
-    onCommitStyleChange();
     onNotify('已清除该元素的内联微调样式。');
+  });
+
+  function applySizeFromInput(axis, inputEl, commit) {
+    if (!currentEl || !currentWin) return;
+    const val = parseFloat(inputEl.value);
+    if (!Number.isFinite(val) || val < 1) return;
+    captureStyleBaseline();
+    applyElementSize(
+      currentEl,
+      axis === 'width' ? { width: val } : { height: val },
+      currentWin
+    );
+    onLiveStyleChange();
+    if (commit) commitStyleBaseline();
+  }
+
+  widthInput.addEventListener('input', () => applySizeFromInput('width', widthInput, false));
+  heightInput.addEventListener('input', () => applySizeFromInput('height', heightInput, false));
+  widthInput.addEventListener('change', () => applySizeFromInput('width', widthInput, true));
+  heightInput.addEventListener('change', () => applySizeFromInput('height', heightInput, true));
+
+  btnResetSize.addEventListener('click', () => {
+    if (!currentEl || !currentWin) return;
+    captureStyleBaseline();
+    resetElementSize(currentEl);
+    syncSizeFields();
+    onLiveStyleChange();
+    commitStyleBaseline();
+    onNotify('已恢复自适应尺寸。');
   });
 
   function applyOffsetFromInputs(commit) {
@@ -234,9 +328,10 @@ export function createInspectorView({
     const x = parseFloat(offsetXInput.value);
     const y = parseFloat(offsetYInput.value);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    captureStyleBaseline();
     applyElementOffset(currentEl, { x, y }, currentWin);
     onLiveStyleChange();
-    if (commit) onCommitStyleChange();
+    if (commit) commitStyleBaseline();
   }
 
   offsetXInput.addEventListener('input', () => applyOffsetFromInputs(false));
@@ -246,10 +341,11 @@ export function createInspectorView({
 
   btnResetOffset.addEventListener('click', () => {
     if (!currentEl || !currentWin) return;
+    captureStyleBaseline();
     resetElementOffset(currentEl);
     syncOffsetFields();
     onLiveStyleChange();
-    onCommitStyleChange();
+    commitStyleBaseline();
     onNotify('位置偏移已归零。');
   });
 
@@ -319,7 +415,7 @@ export function createInspectorView({
       el.style.color = colorPicker.value;
     });
   });
-  colorPicker.addEventListener('change', onCommitStyleChange);
+  colorPicker.addEventListener('change', commitStyleBaseline);
   colorText.addEventListener('change', () => {
     const hex = normalizeHex(colorText.value);
     if (!hex) return;
@@ -336,7 +432,7 @@ export function createInspectorView({
       el.style.backgroundColor = bgPicker.value;
     });
   });
-  bgPicker.addEventListener('change', onCommitStyleChange);
+  bgPicker.addEventListener('change', commitStyleBaseline);
   bgText.addEventListener('change', () => {
     const raw = bgText.value.trim().toLowerCase();
     if (raw === 'transparent') {
@@ -373,7 +469,7 @@ export function createInspectorView({
         el.style[propName] = px;
       });
     });
-    rangeEl.addEventListener('change', onCommitStyleChange);
+    rangeEl.addEventListener('change', commitStyleBaseline);
 
     for (const [side, input] of Object.entries(sideInputs)) {
       const styleKey = `${propName}${side[0].toUpperCase()}${side.slice(1)}`;
@@ -384,7 +480,7 @@ export function createInspectorView({
           el.style[styleKey] = `${val}px`;
         });
       });
-      input.addEventListener('change', onCommitStyleChange);
+      input.addEventListener('change', commitStyleBaseline);
     }
   }
 
@@ -399,18 +495,14 @@ export function createInspectorView({
       onNotify('请输入有效的图片 URL。', 'error');
       return;
     }
-    applyAndCommit((el) => {
-      el.setAttribute('src', raw);
-    });
+    commitAttrChange('src', raw);
     syncImageSection();
     onNotify('图片地址已更新。', 'success');
   });
 
   imgAltInput.addEventListener('change', () => {
     if (!currentEl || currentEl.tagName !== 'IMG') return;
-    applyAndCommit((el) => {
-      el.setAttribute('alt', imgAltInput.value);
-    });
+    commitAttrChange('alt', imgAltInput.value);
   });
 
   btnUploadImg.addEventListener('click', () => {
@@ -423,9 +515,7 @@ export function createInspectorView({
     if (!file || !currentEl || currentEl.tagName !== 'IMG') return;
     try {
       const dataUrl = await readImageAsDataUrl(file);
-      applyAndCommit((el) => {
-        el.setAttribute('src', dataUrl);
-      });
+      commitAttrChange('src', dataUrl);
       syncImageSection();
       onNotify('本地图片已转码并内嵌到 HTML。', 'success');
     } catch (error) {
@@ -433,5 +523,5 @@ export function createInspectorView({
     }
   });
 
-  return { update, syncOffsetFields };
+  return { update, syncOffsetFields, syncSizeFields };
 }
